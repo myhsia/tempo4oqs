@@ -28,7 +28,8 @@ from numpy.polynomial.legendre import leggauss
 from tempo_core.model import SpinBoson, basis_operators
 from tempo_core.influence import (alpha_values, omega_grid, eta_coefficients)
 from tempo_core.tempo import evolve
-from tempo_core.kernel import (kernel_initial, fit_kernel_from_corrmat)
+from tempo_core.kernel import (kernel_initial, fit_kernel_from_corrmat,
+                               solve_gqme_kernel)
 
 
 def report(name, ok, detail):
@@ -164,8 +165,13 @@ def test_kernel_synthetic():
         t, C, Om, K0, knot_spacing = 0.2, t_eval = t)
     Kex = K0[None, :, :] * np.exp(-gamma * t)[:, None, None]
     err = float(np.linalg.norm(K - Kex) / np.linalg.norm(Kex))
-    return report("kernel synthesis", err < 1e-3 and residual < 1e-2,
-                  f"K_rel={err:.2e} residual={residual:.2e}")
+    ok = report("kernel synthesis", err < 1e-3 and residual < 1e-2,
+                f"K_rel={err:.2e} residual={residual:.2e}")
+    tg, Cg = solve_gqme_kernel(knots, coefs, Om, 1.0, h = 0.02)
+    Cex = sol.sol(tg)[:D * D].T.reshape(-1, D, D)
+    perr = float(np.linalg.norm(Cg - Cex) / np.linalg.norm(Cex))
+    ok &= report("kernel propagation", perr < 5e-3, f"C_rel={perr:.2e}")
+    return ok
 
 
 def test_mps_compression():

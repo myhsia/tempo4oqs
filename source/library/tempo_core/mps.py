@@ -6,11 +6,21 @@ Compression uses SVD sweeps with a relative singular-value threshold and an
 optional bond-dimension cap.
 """
 import numpy as np
+from scipy.linalg import svd as _scipy_svd
+
+
+def _svd(matrix):
+    """SVD with a gesvd fallback when LAPACK gesdd fails to converge."""
+    try:
+        return np.linalg.svd(matrix, full_matrices = False)
+    except np.linalg.LinAlgError:
+        return _scipy_svd(matrix, full_matrices = False,
+                          lapack_driver = "gesvd", check_finite = False)
 
 
 def svd_truncate(matrix, eps = 0.0, chi_max = None):
     """SVD with relative threshold and cap; returns U, S, Vh, discarded."""
-    U, S, Vh = np.linalg.svd(matrix, full_matrices = False)
+    U, S, Vh = _svd(matrix)
     if S.size == 0:
         return U, S, Vh, 0.0
     keep = S > eps * S[0]

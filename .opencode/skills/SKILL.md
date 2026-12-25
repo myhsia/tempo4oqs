@@ -74,7 +74,10 @@ extrapolation (2 archives: `2 C_{dt/2}-C_dt`; 3 archives:
 `(8 C_{dt/4}-6 C_{dt/2}+C_dt)/3`).
 `source/memkernel.py` fits `kernel_<method>.npz` from that archive or from a
 resampled mkct4oqs `corrmat_heom/bary/pade` archive.
-`source/compare_kernels.py` fits both TEMPO and HEOM (and optionally a
+`source/propagate_kernel.py` marches the GQME from a fitted kernel with the
+trapezoidal solver in `tempo_core.kernel.solve_gqme_kernel`; the refined `[0,4]`
+TEMPO kernel propagated to `[0,32]` (`step=0.02`) matches HEOM C to 0.488%
+global (max abs 3.27e-3).  `source/compare_kernels.py` fits both TEMPO and HEOM (and optionally a
 `kernel_mkct.npz` produced by the local-only `source/tools/mkct_kernel.py`)
 and writes `kernel_compare.{json,txt}`.  Measured on `[0,2]` with the refined
 archive (`knot_spacing=0.2`): `C_tempo vs HEOM 0.100%`, `K_tempo vs K_HEOM
@@ -104,6 +107,9 @@ production scripts submitted with `hpc-job`.
 - First-step population error is O(dt^3) but coherence initial states have
   O(dt^2) local / O(dt) global error; do not infer global order from one
   initial state.
+- `svd_truncate` retries with `scipy.linalg.svd(lapack_driver="gesvd")` on
+  `numpy.linalg.LinAlgError` (E-lowT column 2 at `dt=0.025`, `tf=8` hit
+  `SVD did not converge` with `gesdd`).
 - SVD truncation is not the limiting error: `eps=1e-6, chi_max=16`,
   `1e-8/32`, `1e-10/64`, `1e-12/none` all agreed to the printed `dt=0.05`
   error (7.18e-3 in the single-column probe); `chi` stays ~20-32.

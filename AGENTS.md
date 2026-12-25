@@ -31,6 +31,7 @@ source/
   refine_tempo.py             # Richardson combination of dt, dt/2 (dt/4) archives
   memkernel.py                # integrated-GQME B-spline kernel fit -> kernel_<method>.npz
   compare_kernels.py          # C/K comparison vs HEOM and optional MKCT kernel
+  propagate_kernel.py         # march the GQME from a fitted kernel to long times
   check_tempo.py              # unit gates and reference-archive comparison
   config/A-base_line.yaml     # production spin-boson scenario (mkct4oqs convention)
   config/B-no_bias.yaml ... F-highT.yaml  # linear robustness scenarios (base: A-base_line)
@@ -49,7 +50,7 @@ source/
   tools/session_check.sh|py   # repository session check (declared below)
   tools/mkct_kernel.py        # local-only helper: mkct4oqs barycentric kernel -> npz
 tools/                        # build/fetch/push binaries, verify_binary.py
-  cluster/                  # production job scripts (run_long/fine/mid4/long025)
+  cluster/                  # production job scripts (run_long/fine/mid4/mid8/long025/bf_tf8/ef_tf8)
 .github/                      # CI, frozen binaries, tempo-env composite action
 ```
 
@@ -85,7 +86,9 @@ the cluster, never committed.  `REJECTED.md` records rejected constructions.
   slowly (`|eta_n| ~ 1e-4` at 3.5 time units).
 - `Tempo_eps` is the relative SVD threshold and `Tempo_chi_max` the bond
   dimension cap; `eps=1e-8, chi_max=32` matched the converged `eps=1e-12`
-  single-mode result to the printed precision (unit gate).
+  single-mode result to the printed precision (unit gate).  `svd_truncate`
+  falls back to `scipy.linalg.svd(..., lapack_driver="gesvd")` when LAPACK
+  `gesdd` raises `SVD did not converge` (hit by E-lowT at `dt=0.025`, `tf=8`).
 - Kernel extraction does **not** differentiate `C`: `fit_kernel_from_corrmat`
   solves the integrated GQME
   `C(t)-I-Omega int_0^t C = int_0^t ds int_0^s dtau K(tau) C(s-tau)`
@@ -114,6 +117,11 @@ python memkernel.py -prefix A-base_line -method tempo \
   -input output/data/A-base_line_refined/corrmat_tempo.npz \
   -outdir output/data/A-base_line_refined -knot-spacing 0.2
 # local-only: extract the mkct4oqs barycentric kernel and compare
+python propagate_kernel.py \
+  -kernel output/data/A-base_line_refined4/kernel_tempo.npz \
+  -prefix A-base_line -tf 32 -step 0.02 \
+  -outdir output/data/A-base_line_refined4 \
+  -ref-data ../../mkct4oqs/source/output/data
 python tools/mkct_kernel.py -prefix A-base_line -mkct-root ../../mkct4oqs \
   -out /tmp/kernel_mkct.npz -tf 2 -dt 0.05
 python compare_kernels.py -prefix A-base_line \
@@ -125,7 +133,7 @@ python memkernel.py -prefix A-base_line -method heom \
   -dt-out 0.05 -tf 2
 ```
 
-The production `A_base_line` window is `[0,32]` at `Tempo_dt=0.05` in the YAML;
+The production `A-base_line` window is `[0,32]` at `Tempo_dt=0.05` in the YAML;
 the driver accepts `-dt`, `-tf`, `-eps`, `-chi-max`, `-memory`, `-nomega`,
 `-ntau`, `-sweeps`, `-nproc`, `-outdir`, `-config-dir`, `-version`.  `-nproc`
 runs the four initial basis columns as self-spawned child processes of the
@@ -146,7 +154,7 @@ Unit gates run in CI on every source/config change:
 (`K_rel 8.9e-6`), and exact single-oscillator dynamics (first-order dt
 convergence, `6.6e-3 -> 3.2e-3` for `dt=0.1 -> 0.05`).
 Reference gates need the local mkct4oqs archives and are run locally or on the
-cluster: on `A_base_line` `[0,2]` the C error vs HEOM is 1.45% / 0.720% /
+cluster: on `A-base_line` `[0,2]` the C error vs HEOM is 1.45% / 0.720% /
 0.346% at `dt=0.05/0.025/0.0125`, Richardson-refined C is 0.100%, and the
 refined fitted kernel differs from the HEOM-derived fitted kernel by 3.96%
 Frobenius and directly from the mkct4oqs barycentric kernel by 5.21%
@@ -164,6 +172,11 @@ Production on the Yungu `douwj` frozen binary (one core, 44.0 min wall,
   6.23%).  Three-way refinement on `[0,2]` gave 0.100% C.
 - The `dt=0.025` `[0,8]` run (6.6 min) measured C vs HEOM 0.591% global
   (0.719% `t<=2`, 0.678% `t<=4`); R1 `[0,8]` C error 0.338%.
+- Marching the GQME from the TEMPO kernel fitted on refined `[0,4]`
+  (`propagate_kernel.py -tf 32 -step 0.02`) reproduces HEOM C(t) to 0.488%
+  global relative Frobenius (max abs 3.27e-3; 0.116% `t<=2`, 0.251% `t<=4`,
+  0.379% `t<=8`, 0.458% `t<=16`).  This is the kernel-to-long-time closure
+  test; the synthetic kernel propagation gate is `<5e-3`.
 All numerical claims carry the command and the measured value.
 
 Session check: `source/tools/session_check.sh`

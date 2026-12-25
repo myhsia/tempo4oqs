@@ -4,7 +4,7 @@
 Run from ``./source`` (the conda environment ``tempo`` active)::
 
     python tempo.py -prefix A-base_line
-    python tempo.py -prefix A_base_line -dt 0.025 -tf 2 -outdir output/smoke
+    python tempo.py -prefix A-base_line -dt 0.025 -tf 2 -outdir output/smoke
     python tempo.py -version
 
 The output is ``output/data/<prefix>/corrmat_tempo.npz`` in the grouped

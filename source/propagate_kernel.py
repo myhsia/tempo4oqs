@@ -5,8 +5,8 @@ Run from ``./source``::
 
     python propagate_kernel.py \
         -kernel output/data/A-base_line_refined4/kernel_tempo.npz \
-        -prefix A-base_line -tf 32 -h 0.02 \
-        -outdir output/data/A_base_line_refined4 \
+        -prefix A-base_line -tf 32 -step 0.02 \
+        -outdir output/data/A-base_line_refined4 \
         -ref-data ../../mkct4oqs/source/output/data
 
 Reads a ``kernel_*.npz`` fitted by ``memkernel.py``/``compare_kernels.py``,
@@ -37,7 +37,8 @@ def main(argv = None):
     ap.add_argument("-kernel", type = str, required = True)
     ap.add_argument("-prefix", type = str, default = "A-base_line")
     ap.add_argument("-tf", type = float, default = 32.0)
-    ap.add_argument("-h", type = float, default = 0.02)
+    ap.add_argument("-step", type = float, default = 0.02,
+                    help = "fine integration step h")
     ap.add_argument("-outdir", type = str, required = True)
     ap.add_argument("-ref-data", type = str, default = None)
     args = ap.parse_args(argv)
@@ -52,7 +53,7 @@ def main(argv = None):
         knots = f["knots"].copy()
         coefs = f["coefs"].copy()
         Om = f["Omega"].copy()
-    t, C = solve_gqme_kernel(knots, coefs, Om, args.tf, h = args.h)
+    t, C = solve_gqme_kernel(knots, coefs, Om, args.tf, h = args.step)
     # C is the channel matrix (C_{j k} with diagonal initial I); the stored
     # corrmat convention is identical (C(0)=I, axes = basis operators).
     ensure_dir(args.outdir)
@@ -60,7 +61,7 @@ def main(argv = None):
     save_group({"qhm": (t, C)}, args.outdir, "corrmat_from_kernel.npz",
                identifier = r"$\mathcal{C}(t)$", branch = BASIS,
                component = BASIS, compress = True)
-    print(f"[propagate] {args.prefix}: tf={args.tf} h={args.h} "
+    print(f"[propagate] {args.prefix}: tf={args.tf} step={args.step} "
           f"nt={len(t)} -> {path}", flush = True)
     if args.ref_data:
         ref = os.path.join(args.ref_data, args.prefix, "corrmat_heom.npz")
