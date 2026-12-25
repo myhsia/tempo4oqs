@@ -89,7 +89,11 @@ errors 1.45/1.33/1.10/0.84% at `t<=2/4/8/16`), 44.0 min on one Yungu `douwj`
 core with 0.88 GB peak RSS.  `tools/cluster/run_*.sh` are the frozen-binary
 production scripts submitted with `hpc-job`; `run_long025_cols.sh` stages the
 bundle to node-local `/tmp` (NFS mmap SIGBUS protection) and writes persistent
-`colK.npz` files combined by `source/combine_columns.py`.
+`colK.npz` files combined by `source/combine_columns.py`.  The full `[0,32]`
+runs gave C vs HEOM 0.642% (`dt=0.05`) and 0.398% (`dt=0.025`, 44 min on 4
+cores, 6.68 GB); R1 full `[0,32]` is 0.316% global (window errors 0.105 /
+0.252 / 0.338 / 0.302 / 0.289% at `t<=2 / 4 / 8 / 16 / 24`), and its
+`[0,4]` kernel is identical to the refined `[0,4]` one (2.04% vs HEOM fit).
 
 B–F validation (`[0,8]`, `dt=0.025`, frozen binary, 4 cores each) gave C vs
 HEOM global `0.602 / 0.457 / 0.626 / 0.464 / 0.876%` for B–F; Richardson

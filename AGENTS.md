@@ -146,9 +146,11 @@ configs to Yungu; production runs use `hpc-job` on the free `douwj` partition,
 from node-local scratch (`tools/cluster/run_*.sh`: `run_long.sh`,
 `run_fine.sh`, `run_mid4.sh`, `run_mid8.sh`, `run_long025_cols.sh`,
 `run_bf_tf8.sh`, `run_bf_tf8_dt05.sh`, `run_ef_tf8.sh`).  The column script
-stages the frozen bundle to node-local `/tmp` before running (NFS mmap can
-raise SIGBUS) and keeps persistent `colK.npz` files; `combine_columns.py`
-rebuilds `corrmat_tempo.npz` from them.
+stages the frozen bundle to node-local `/tmp` before running (NFS mmap hit
+SIGBUS after 39 min on a direct run) and keeps persistent `colK.npz` files;
+`combine_columns.py` rebuilds `corrmat_tempo.npz` from them.  `-nproc` uses
+self-spawned child processes of the frozen executable; joblib/loky cannot
+launch a PyInstaller binary as its worker.
 
 ## Validation
 
@@ -176,6 +178,12 @@ Production on the Yungu `douwj` frozen binary (one core, 44.0 min wall,
   6.23%).  Three-way refinement on `[0,2]` gave 0.100% C.
 - The `dt=0.025` `[0,8]` run (6.6 min) measured C vs HEOM 0.591% global
   (0.719% `t<=2`, 0.678% `t<=4`); R1 `[0,8]` C error 0.338%.
+- Full `dt=0.025` `[0,32]` (4-column staged runner, 4 cores, 44.0 min wall,
+  6.68 GB peak RSS): C vs HEOM global 0.398% (max abs 1.05e-2).  R1
+  `0.05/0.025` full `[0,32]`: global 0.316% (max abs 4.08e-3), window errors
+  0.105% `t<=2`, 0.252% `t<=4`, 0.338% `t<=8`, 0.302% `t<=16`, 0.289%
+  `t<=24`; fitted kernel (`fit_tf=4`, `knot_spacing=0.25`) vs HEOM fit 2.04%
+  (`fit_tf=8`: 2.09%).
 - Marching the GQME from the TEMPO kernel fitted on refined `[0,4]`
   (`propagate_kernel.py -tf 32 -step 0.02`) reproduces HEOM C(t) to 0.488%
   global relative Frobenius (max abs 3.27e-3; 0.116% `t<=2`, 0.251% `t<=4`,

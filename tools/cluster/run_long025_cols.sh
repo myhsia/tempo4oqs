@@ -13,7 +13,7 @@ cd "$work"
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
 pids=()
 for k in 0 1 2 3; do
-  "$work/tempo/tempo" -prefix A_base_line \
+  "$work/tempo/tempo" -prefix A-base_line \
     -config-dir "$work/config" \
     -dt 0.025 -tf 32 -column "$k" \
     -column-out "$out/columns/col${k}.npz" \

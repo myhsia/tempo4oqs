@@ -14,7 +14,9 @@ Overview
   operators and writes `output/data/<prefix>/corrmat_tempo.npz`
   (`C(0)=I`, schema matching `corrmat_heom.npz`/`corrmat_bary.npz`).
 - `source/memkernel.py` fits `K(t)` from any such archive (or from a resampled
-  `mkct4oqs` archive) and writes `kernel_<method>.npz`.
+  `mkct4oqs` archive) and writes `kernel_<method>.npz`; `refine_tempo.py`
+  combines dt hierarchies, `propagate_kernel.py` marches the GQME from the
+  fitted kernel, and `combine_columns.py` joins persistent per-column runs.
 - `source/check_tempo.py --unit` runs the fast analytic/synthetic gates;
   `--archive NAME` compares against the local `mkct4oqs` HEOM archive.
 - `source/library/tempo_core/` holds the model, influence functional, MPS and
