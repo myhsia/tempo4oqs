@@ -1,4 +1,3 @@
-joblib
 mpmath
 numpy
 pyyaml

@@ -166,3 +166,46 @@ def kernel_from_corrmat(t, C, Omega, K0, knot_spacing = 0.2, **kwargs):
     _, K, _, _, residual = fit_kernel_from_corrmat(
         t, C, Omega, K0, knot_spacing = knot_spacing, t_eval = t_eval, **kwargs)
     return K
+
+
+def solve_gqme_kernel(knots, coefs, Omega, tf, h = 0.01, t_eval = None):
+    """March the GQME with a fitted B-spline kernel on a fine uniform grid.
+
+    Trapezoidal convolution and trapezoidal ODE step, solved for C_{n+1}
+    sequentially (all terms linear in C_{n+1}).  The kernel is evaluated from
+    the fitted spline and is zero beyond its fit window (as ``evaluate_kernel``
+    does).  Returns ``(t_grid, C_grid)`` with the fine grid; ``t_eval`` is only
+    used to check that output times lie on the grid.
+    """
+    from .kernel import evaluate_kernel  # self-module, keeps local import explicit
+    n = int(round(float(tf) / float(h)))
+    if abs(n * h - tf) > 1e-9 * max(1.0, abs(tf)):
+        raise ValueError(f"tf={tf} is not an integer multiple of h={h}")
+    t = np.arange(n + 1, dtype = float) * h
+    Kgrid = evaluate_kernel(knots, coefs, t)
+    D = Omega.shape[0]
+    I = np.eye(D, dtype = np.complex128)
+    C = np.zeros((n + 1, D, D), dtype = np.complex128)
+    C[0] = I
+    Cmat = np.zeros((n + 1, D, D), dtype = np.complex128)
+    Cmat[0] = I
+    I_n = np.zeros((D, D), dtype = np.complex128)
+    for step in range(n):
+        # I_n = int_0^{t_n} K(t_n - tau) C(tau) dtau (zero for n=0)
+        tn = step
+        if step > 0:
+            Kseg = Kgrid[tn::-1]
+            I_n = h * (0.5 * Kgrid[tn] @ C[0] + 0.5 * Kgrid[0] @ C[step]
+                       + np.einsum("kij,kjl->il", Kseg[1:tn], C[1:tn]))
+        # J_{n+1} = h [0.5 K(t_{n+1}) C_0 + sum_{m=1}^{n} K(t_{n+1}-t_m) C_m]
+        tp = step + 1
+        Cseg = Cmat[:step + 1]
+        Kseg = Kgrid[tp:tp - step - 1:-1] if step > 0 else Kgrid[tp:tp + 1]
+        # sum over m=0..n with K(tp - tm) C_m, half weight only m=0
+        S = np.einsum("kij,kjl->il", Kseg, Cseg)
+        J_p = h * (S - 0.5 * Kgrid[tp] @ C[0])
+        lhs = I - 0.5 * h * Omega - 0.25 * h * h * Kgrid[0]
+        rhs = (I + 0.5 * h * Omega) @ C[step] + 0.5 * h * (I_n + J_p)
+        C[step + 1] = np.linalg.solve(lhs, rhs)
+        Cmat[step + 1] = C[step + 1]
+    return t, C

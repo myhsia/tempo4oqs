@@ -108,6 +108,21 @@ def verify_tempo(binary, config, tmp):
     dev = abs(c00.real - TEMPO_C00) / abs(TEMPO_C00)
     ok &= report("tempo C00", dev <= 2e-3,
                  f"Re C00 {c00.real:.12f} ({dev:.2e})")
+    # Exercise the self-spawned parallel path of the frozen executable too;
+    # joblib/loky cannot launch a PyInstaller binary as a worker.
+    data2 = os.path.join(tmp, "data_nproc2")
+    done = subprocess.run([binary, "-prefix", config, "-outdir", data2,
+                           "-nproc", "2"], cwd = tmp, capture_output = True,
+                          text = True, timeout = 1800)
+    if done.returncode != 0:
+        sys.stderr.write(done.stdout[-2000:] + done.stderr[-2000:])
+        raise SystemExit(f"error: tempo -nproc 2 exited {done.returncode}")
+    arrays2 = load_npz(os.path.join(data2, "corrmat_tempo.npz"))
+    C2 = arrays2["qhm"]
+    c00_2 = element(C2, last, 0, 0)
+    dev2 = abs(c00_2.real - c00.real)
+    ok &= report("tempo nproc2", identity_defect(C2) <= 1e-8 and dev2 <= 1e-10,
+                 f"Re C00 {c00_2.real:.12f} diff={dev2:.2e}")
     return ok
 
 

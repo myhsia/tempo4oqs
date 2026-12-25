@@ -16,7 +16,7 @@ TEMPO-specific science and engineering in `.opencode/skills/SKILL.md`.
 ## Environment
 
 - Conda env `tempo` from `source/environment.yaml` (Python 3.15 + unpinned
-  `source/requirements.txt`: numpy, scipy, pyyaml, joblib, mpmath).
+  `source/requirements.txt`: numpy, scipy, pyyaml, mpmath).
 - Run every driver from `source/` with the env active.  Locally the developer
   environment `mkct` has the same packages and is used for smoke runs; CI
   builds the `tempo` env from `environment.yaml`.
@@ -128,8 +128,10 @@ python memkernel.py -prefix A-base_line -method heom \
 The production `A_base_line` window is `[0,32]` at `Tempo_dt=0.05` in the YAML;
 the driver accepts `-dt`, `-tf`, `-eps`, `-chi-max`, `-memory`, `-nomega`,
 `-ntau`, `-sweeps`, `-nproc`, `-outdir`, `-config-dir`, `-version`.  `-nproc`
-runs the four initial basis columns in parallel via joblib/loky (the `T-smoke`
-test with `-nproc 4` matches `-nproc 1` to max diff `0.0`).
+runs the four initial basis columns as self-spawned child processes of the
+same executable (a PyInstaller binary cannot answer loky's worker invocation;
+the `T-smoke` test with `-nproc 4` matches `-nproc 1` to max diff `0.0`, and
+the frozen verifier exercises `-nproc 2`).
 `tools/push-binaries.sh tempo` uploads the published linux-x64 bundle and
 configs to Yungu; production runs use `hpc-job` on the free `douwj` partition,
 from node-local scratch (`tools/cluster/run_*.sh`: `run_long.sh`,

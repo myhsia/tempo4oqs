@@ -4,16 +4,25 @@
 Run from ``./source`` (the conda environment ``tempo`` active)::
 
     python tempo.py -prefix A-base_line
-    python tempo.py -prefix A-base_line -dt 0.025 -tf 2 -outdir output/smoke
+    python tempo.py -prefix A_base_line -dt 0.025 -tf 2 -outdir output/smoke
     python tempo.py -version
 
 The output is ``output/data/<prefix>/corrmat_tempo.npz`` in the grouped
 ``mkct4oqs`` schema: one ``(t, C)`` pair under the case key ``qhm`` with
 ``C`` shape ``(nt, 4, 4)`` and ``C(0) = I``.
+
+``-nproc N`` runs the four initial basis columns as independent child
+processes of the same executable (the source script in a checkout, the frozen
+binary in a bundle).  A self-spawn is used instead of joblib/loky because a
+PyInstaller binary cannot answer loky's ``-m joblib...`` worker invocation.
 """
 import argparse
+import json
 import os
+import shutil
+import subprocess
 import sys
+import tempfile
 import time
 
 import numpy as np
@@ -24,10 +33,10 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 "library"))
 from fsutils import (load_config, parse_xlims, resolve_configs,
                      save_group, ensure_dir)
-from paths import config_dir, version_string
+from paths import is_frozen, version_string
 from corrmat import BASIS, basis_list
 from tempo_core.model import SpinBoson
-from tempo_core.influence import eta_coefficients, omega_grid, alpha_values
+from tempo_core.influence import eta_coefficients
 from tempo_core.tempo import evolve
 
 
@@ -51,23 +60,10 @@ def build_model(params):
     )
 
 
-def _column_job(task):
-    """Worker for one initial basis column (picklable for joblib/loky)."""
-    (k, model, rho0, dt, n_steps, eta, memory_eff, eps, chi_max,
-     compress_sweeps, progress) = task
-    tcol = time.perf_counter()
-    res = evolve(model, rho0, dt, n_steps, eta = eta, memory = memory_eff,
-                 eps = eps, chi_max = chi_max,
-                 compress_sweeps = compress_sweeps, progress = progress)
-    return (k, res.rho, time.perf_counter() - tcol,
-            int(res.max_bond.max()), float(res.discarded.max()),
-            float(np.max(np.abs(res.trace - np.trace(rho0)))))
-
-
-def run_prefix(name, params, outdir = None, dt = None, tf = None, eps = None,
-               chi_max = None, memory = None, n_omega = None, n_tau = None,
-               wmax_factor = None, compress_sweeps = None, progress = False,
-               nproc = None):
+def _resolve_settings(params, dt = None, tf = None, eps = None,
+                      chi_max = None, memory = None, n_omega = None,
+                      n_tau = None, wmax_factor = None,
+                      compress_sweeps = None, nproc = None):
     model = build_model(params)
     if dt is None:
         dt = float(_get(params, "Tempo_dt", 0.05))
@@ -78,7 +74,6 @@ def run_prefix(name, params, outdir = None, dt = None, tf = None, eps = None,
     if chi_max is None:
         chi_max = params.get("Tempo_chi_max", 32)
     if memory is None:
-        # config may carry None (full history) or an integer cutoff
         memory = params.get("Tempo_memory", None)
         if memory is not None:
             memory = int(memory)
@@ -93,40 +88,126 @@ def run_prefix(name, params, outdir = None, dt = None, tf = None, eps = None,
     if nproc is None:
         nproc = int(_get(params, "Tempo_nproc", 1))
     nproc = max(1, int(nproc))
-
     n_steps = int(round(tf / dt))
     if n_steps <= 0:
         raise ValueError(f"tf/dt gives no steps: tf={tf}, dt={dt}")
     if abs(n_steps * dt - tf) > 1e-9 * max(1.0, abs(tf)):
         raise ValueError(
             f"tf={tf} is not an integer multiple of dt={dt}; use matching values")
-
     memory_eff = n_steps if memory is None else min(int(memory), n_steps)
+    return dict(model = model, dt = dt, tf = tf, n_steps = n_steps,
+                eps = eps, chi_max = chi_max, memory = memory,
+                memory_eff = memory_eff, n_omega = n_omega, n_tau = n_tau,
+                wmax_factor = wmax_factor, compress_sweeps = compress_sweeps,
+                nproc = nproc)
+
+
+def _column_job(task):
+    """Worker for one initial basis column."""
+    (k, model, rho0, dt, n_steps, eta, memory_eff, eps, chi_max,
+     compress_sweeps, progress) = task
+    tcol = time.perf_counter()
+    res = evolve(model, rho0, dt, n_steps, eta = eta, memory = memory_eff,
+                 eps = eps, chi_max = chi_max,
+                 compress_sweeps = compress_sweeps, progress = progress)
+    return (k, res.rho, time.perf_counter() - tcol,
+            int(res.max_bond.max()), float(res.discarded.max()),
+            float(np.max(np.abs(res.trace - np.trace(rho0)))))
+
+
+def _child_command():
+    if is_frozen():
+        return [sys.executable]
+    return [sys.executable, os.path.abspath(__file__)]
+
+
+def _run_columns_parent(name, params, settings, eta, progress = False):
+    """Run the four columns in child processes of this executable."""
+    cfgs = tempfile.mkdtemp(prefix = "tempo-cols-")
+    try:
+        eff = dict(params)
+        s = settings
+        eff.update({
+            "Tempo_dt": s["dt"],
+            "Tempo_eps": s["eps"],
+            "Tempo_chi_max": s["chi_max"],
+            "Tempo_memory": s["memory"],
+            "Tempo_nomega": s["n_omega"],
+            "Tempo_ntau": s["n_tau"],
+            "Tempo_wmax_factor": s["wmax_factor"],
+            "Tempo_sweeps": s["compress_sweeps"],
+            "xlims_calc": [[0.0, s["tf"]], 4],
+        })
+        cfg_path = os.path.join(cfgs, "effective.yaml")
+        with open(cfg_path, "w") as f:
+            json.dump(eff, f, indent = 2)
+        base = _child_command()
+        procs = []
+        for k in range(len(basis_list)):
+            col_path = os.path.join(cfgs, f"col{k}.npz")
+            cmd = base + ["-prefix", cfg_path, "-column", str(k),
+                          "-column-out", col_path]
+            procs.append((k, col_path,
+                          subprocess.Popen(cmd, stdout = subprocess.PIPE,
+                                           stderr = subprocess.STDOUT,
+                                           text = True)))
+        results = []
+        for k, col_path, proc in procs:
+            out, _ = proc.communicate()
+            if proc.returncode != 0:
+                raise RuntimeError(
+                    f"tempo column {k} failed (exit {proc.returncode}):\n{out}")
+            with np.load(col_path) as f:
+                rho = f["rho"].copy()
+                wall = float(f["wall"])
+                mbond = int(f["max_bond"])
+                disc = float(f["discard"])
+                terr = float(f["trace_err"])
+            results.append((k, rho, wall, mbond, disc, terr))
+        return results
+    finally:
+        shutil.rmtree(cfgs, ignore_errors = True)
+
+
+def run_prefix(name, params, outdir = None, dt = None, tf = None, eps = None,
+               chi_max = None, memory = None, n_omega = None, n_tau = None,
+               wmax_factor = None, compress_sweeps = None, progress = False,
+               nproc = None):
+    s = _resolve_settings(params, dt = dt, tf = tf, eps = eps,
+                          chi_max = chi_max, memory = memory,
+                          n_omega = n_omega, n_tau = n_tau,
+                          wmax_factor = wmax_factor,
+                          compress_sweeps = compress_sweeps, nproc = nproc)
+    model = s["model"]
+    dt, tf, n_steps = s["dt"], s["tf"], s["n_steps"]
+    eps, chi_max = s["eps"], s["chi_max"]
+    memory, memory_eff = s["memory"], s["memory_eff"]
+    n_omega, n_tau = s["n_omega"], s["n_tau"]
+    wmax_factor, sweeps = s["wmax_factor"], s["compress_sweeps"]
+    nproc = s["nproc"]
+
     t0 = time.perf_counter()
     eta = eta_coefficients(dt, memory_eff, model.lambd, model.wC, model.beta,
                            wmax_factor = wmax_factor, n_omega = n_omega,
                            n_tau = n_tau)
     print(f"[tempo] {name}: spin-boson {CASE} dt={dt} n_steps={n_steps} "
           f"tf={tf} memory={memory} eps={eps} chi_max={chi_max} "
-          f"n_omega={n_omega} n_tau={n_tau}", flush = True)
+          f"n_omega={n_omega} n_tau={n_tau} nproc={nproc}", flush = True)
     print(f"[tempo] {name}: eta {time.perf_counter()-t0:.2f}s "
           f"eta[0]={eta[0]:.8g} |eta[-1]|={abs(eta[-1]):.3e}", flush = True)
 
-    # Compute all four initial basis columns (rho_k(0) = phi_k^dagger) in the
-    # same convention as mkct4oqs reference.py: C[t, j, k] = Tr[phi_j rho_k(t)].
     nt = n_steps + 1
     C = np.zeros((nt, model.D, model.D), dtype = np.complex128)
     rho0_list = [phi.conj().T for phi in basis_list]
-    tasks = [(k, model, rho0_list[k], dt, n_steps, eta, memory_eff,
-              eps, chi_max, compress_sweeps, progress)
-             for k in range(len(rho0_list))]
     if nproc > 1:
-        from joblib import Parallel, delayed
-        print(f"[tempo] {name}: running {len(tasks)} columns with "
+        print(f"[tempo] {name}: running {len(rho0_list)} columns with "
               f"nproc={nproc}", flush = True)
-        results = Parallel(n_jobs = nproc, backend = "loky")(
-            delayed(_column_job)(task) for task in tasks)
+        results = _run_columns_parent(name, params, s, eta,
+                                      progress = progress)
     else:
+        tasks = [(k, model, rho0_list[k], dt, n_steps, eta, memory_eff,
+                  eps, chi_max, sweeps, progress)
+                 for k in range(len(rho0_list))]
         results = [_column_job(task) for task in tasks]
     results = sorted(results, key = lambda item: item[0])
     for k, rho, wall, mbond, disc, terr in results:
@@ -148,6 +229,26 @@ def run_prefix(name, params, outdir = None, dt = None, tf = None, eps = None,
     return t_axis, C
 
 
+def _run_single_column(params, settings, column, out_path):
+    model = settings["model"]
+    dt, n_steps = settings["dt"], settings["n_steps"]
+    eta = eta_coefficients(dt, settings["memory_eff"], model.lambd,
+                           model.wC, model.beta,
+                           wmax_factor = settings["wmax_factor"],
+                           n_omega = settings["n_omega"],
+                           n_tau = settings["n_tau"])
+    rho0 = basis_list[int(column)].conj().T
+    task = (int(column), model, rho0, dt, n_steps, eta,
+            settings["memory_eff"], settings["eps"], settings["chi_max"],
+            settings["compress_sweeps"], False)
+    k, rho, wall, mbond, disc, terr = _column_job(task)
+    ensure_dir(os.path.dirname(os.path.abspath(out_path)))
+    np.savez_compressed(out_path, rho = rho, wall = np.array(wall),
+                        max_bond = np.array(mbond), discard = np.array(disc),
+                        trace_err = np.array(terr))
+    return k
+
+
 def main(argv = None):
     ap = argparse.ArgumentParser(description = "TEMPO spin-boson driver.")
     ap.add_argument("-prefix", nargs = "+", default = None,
@@ -167,20 +268,34 @@ def main(argv = None):
     ap.add_argument("-ntau", type = int, default = None)
     ap.add_argument("-sweeps", type = int, default = None)
     ap.add_argument("-nproc", type = int, default = None,
-                    help = "parallel basis columns via joblib (default: config "
-                         "Tempo_nproc or 1)")
+                    help = "parallel basis columns via child processes "
+                         "(default: config Tempo_nproc or 1)")
     ap.add_argument("-progress", action = "store_true")
     ap.add_argument("-version", "--version", dest = "version",
                     action = "store_true")
+    # internal self-spawn worker options
+    ap.add_argument("-column", type = int, default = None,
+                    help = argparse.SUPPRESS)
+    ap.add_argument("-column-out", type = str, default = None,
+                    help = argparse.SUPPRESS)
     args = ap.parse_args(argv)
     if args.version:
         print(version_string("tempo"))
         return 0
     specs = args.prefix or RUNLIST
     resolved = resolve_configs(specs, args.config_dir)
+    if args.column is not None:
+        name, path = resolved[0]
+        params = load_config(path, args.config_dir)
+        settings = _resolve_settings(params, dt = args.dt, tf = args.tf,
+                                     eps = args.eps, chi_max = args.chi_max,
+                                     memory = args.memory,
+                                     n_omega = args.nomega, n_tau = args.ntau,
+                                     compress_sweeps = args.sweeps,
+                                     nproc = 1)
+        _run_single_column(params, settings, args.column, args.column_out)
+        return 0
     for name, path in resolved:
-        # load the resolved config by its spec (path); base resolution stays
-        # next to the file.
         params = load_config(path, args.config_dir)
         run_prefix(name, params, outdir = args.outdir, dt = args.dt, tf = args.tf,
                    eps = args.eps, chi_max = args.chi_max, memory = args.memory,

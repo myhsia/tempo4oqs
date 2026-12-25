@@ -64,7 +64,7 @@ Implemented in `source/library/tempo_core/`:
   returns the residual.
 
 `source/tempo.py` computes all four initial basis columns (optionally in
-parallel via `-nproc`, joblib/loky) and writes
+parallel via `-nproc`, self-spawned child processes) and writes
 `output/data/<prefix>/corrmat_tempo.npz` in the grouped mkct4oqs schema.
 `config/B-no_bias.yaml` through `F-highT.yaml` inherit `A-base_line` and carry
 the linear robustness parameters; `G-linear_quad.yaml` is present but the
