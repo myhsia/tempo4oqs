@@ -145,7 +145,8 @@ def main(argv = None):
     ap.add_argument("-ntau", type = int, default = None)
     ap.add_argument("-sweeps", type = int, default = None)
     ap.add_argument("-progress", action = "store_true")
-    ap.add_argument("-version", action = "store_true")
+    ap.add_argument("-version", "--version", dest = "version",
+                    action = "store_true")
     args = ap.parse_args(argv)
     if args.version:
         print(version_string("tempo"))
