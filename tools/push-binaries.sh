@@ -19,7 +19,7 @@ fi
 sha="$(git rev-parse "$ref")"
 echo "== $asset @ ${sha:0:7}"
 
-remote_dir="~/oqs-bin/tempo"
+remote_dir="~/oqs-bin"
 oathpass "bash -lc \"mkdir -p $remote_dir && rm -rf $remote_dir/config\"" > /dev/null
 oathpass scp "dist/$asset.tar.gz" ":oqs-bin/tempo-bin.tar.gz" > /dev/null
 oathpass scp -r source/config ":$remote_dir/config" > /dev/null
