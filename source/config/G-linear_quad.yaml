@@ -1,0 +1,17 @@
+base: "A-base_line"
+Pade_m: 5
+Pade_n: 11
+Nmax_Omega: 21
+Bary_degree: 11
+# Symbolic Moments
+linear: true
+quadratic: true
+# MKCT Plotting
+xlims_calc:
+  - [0, 13.50]
+  - 4.5
+  - [21.6, 36]
+  - 2.4
+xlims_plot: null
+absradius: 3
+absbias: 0

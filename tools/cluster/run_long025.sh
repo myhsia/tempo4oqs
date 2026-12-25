@@ -6,5 +6,5 @@ export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
 mkdir -p "$HOME/oqs-data/tempo/A-base_line_dt025_tf32"
 "$HOME/oqs-bin/tempo/tempo" -prefix A-base_line \
   -config-dir "$HOME/oqs-bin/config" \
-  -dt 0.025 -tf 32 \
+  -dt 0.025 -tf 32 -nproc 4 \
   -outdir "$HOME/oqs-data/tempo/A-base_line_dt025_tf32"

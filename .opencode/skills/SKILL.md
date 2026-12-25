@@ -63,8 +63,12 @@ Implemented in `source/library/tempo_core/`:
   `K(t)`; the fit enforces `K(0)`, evaluates `K` only inside the fit window and
   returns the residual.
 
-`source/tempo.py` computes all four initial basis columns and writes
+`source/tempo.py` computes all four initial basis columns (optionally in
+parallel via `-nproc`, joblib/loky) and writes
 `output/data/<prefix>/corrmat_tempo.npz` in the grouped mkct4oqs schema.
+`config/B-no_bias.yaml` through `F-highT.yaml` inherit `A-base_line` and carry
+the linear robustness parameters; `G-linear_quad.yaml` is present but the
+quadratic coupling is not implemented (`NotImplementedError`).
 `source/refine_tempo.py` combines coarse-to-fine archives by Richardson
 extrapolation (2 archives: `2 C_{dt/2}-C_dt`; 3 archives:
 `(8 C_{dt/4}-6 C_{dt/2}+C_dt)/3`).

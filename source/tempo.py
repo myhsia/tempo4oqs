@@ -51,9 +51,23 @@ def build_model(params):
     )
 
 
+def _column_job(task):
+    """Worker for one initial basis column (picklable for joblib/loky)."""
+    (k, model, rho0, dt, n_steps, eta, memory_eff, eps, chi_max,
+     compress_sweeps, progress) = task
+    tcol = time.perf_counter()
+    res = evolve(model, rho0, dt, n_steps, eta = eta, memory = memory_eff,
+                 eps = eps, chi_max = chi_max,
+                 compress_sweeps = compress_sweeps, progress = progress)
+    return (k, res.rho, time.perf_counter() - tcol,
+            int(res.max_bond.max()), float(res.discarded.max()),
+            float(np.max(np.abs(res.trace - np.trace(rho0)))))
+
+
 def run_prefix(name, params, outdir = None, dt = None, tf = None, eps = None,
                chi_max = None, memory = None, n_omega = None, n_tau = None,
-               wmax_factor = None, compress_sweeps = None, progress = False):
+               wmax_factor = None, compress_sweeps = None, progress = False,
+               nproc = None):
     model = build_model(params)
     if dt is None:
         dt = float(_get(params, "Tempo_dt", 0.05))
@@ -76,6 +90,9 @@ def run_prefix(name, params, outdir = None, dt = None, tf = None, eps = None,
         wmax_factor = float(_get(params, "Tempo_wmax_factor", 50.0))
     if compress_sweeps is None:
         compress_sweeps = int(_get(params, "Tempo_sweeps", 2))
+    if nproc is None:
+        nproc = int(_get(params, "Tempo_nproc", 1))
+    nproc = max(1, int(nproc))
 
     n_steps = int(round(tf / dt))
     if n_steps <= 0:
@@ -99,21 +116,26 @@ def run_prefix(name, params, outdir = None, dt = None, tf = None, eps = None,
     # same convention as mkct4oqs reference.py: C[t, j, k] = Tr[phi_j rho_k(t)].
     nt = n_steps + 1
     C = np.zeros((nt, model.D, model.D), dtype = np.complex128)
-    walls = []
-    for k, phi in enumerate(basis_list):
-        rho0 = phi.conj().T
-        tcol = time.perf_counter()
-        res = evolve(model, rho0, dt, n_steps, eta = eta, memory = memory_eff,
-                     eps = eps, chi_max = chi_max,
-                     compress_sweeps = compress_sweeps, progress = progress)
-        walls.append(time.perf_counter() - tcol)
+    rho0_list = [phi.conj().T for phi in basis_list]
+    tasks = [(k, model, rho0_list[k], dt, n_steps, eta, memory_eff,
+              eps, chi_max, compress_sweeps, progress)
+             for k in range(len(rho0_list))]
+    if nproc > 1:
+        from joblib import Parallel, delayed
+        print(f"[tempo] {name}: running {len(tasks)} columns with "
+              f"nproc={nproc}", flush = True)
+        results = Parallel(n_jobs = nproc, backend = "loky")(
+            delayed(_column_job)(task) for task in tasks)
+    else:
+        results = [_column_job(task) for task in tasks]
+    results = sorted(results, key = lambda item: item[0])
+    for k, rho, wall, mbond, disc, terr in results:
         for j, psi in enumerate(basis_list):
-            C[:, j, k] = np.einsum("mn,tnm->t", psi, res.rho)
-        print(f"[tempo] {name}: column {k} wall={walls[-1]:.2f}s "
-              f"max_bond={res.max_bond.max()} "
-              f"discard={res.discarded.max():.2e} "
-              f"trace_err={np.max(np.abs(res.trace-np.trace(rho0))):.2e}"
-              f" (tr0={np.trace(rho0).real:g})", flush = True)
+            C[:, j, k] = np.einsum("mn,tnm->t", psi, rho)
+        print(f"[tempo] {name}: column {k} wall={wall:.2f}s "
+              f"max_bond={mbond} discard={disc:.2e} "
+              f"trace_err={terr:.2e} "
+              f"(tr0={np.trace(rho0_list[k]).real:g})", flush = True)
 
     t_axis = np.arange(nt, dtype = float) * dt
     directory = outdir if outdir is not None else (
@@ -144,6 +166,9 @@ def main(argv = None):
     ap.add_argument("-nomega", type = int, default = None)
     ap.add_argument("-ntau", type = int, default = None)
     ap.add_argument("-sweeps", type = int, default = None)
+    ap.add_argument("-nproc", type = int, default = None,
+                    help = "parallel basis columns via joblib (default: config "
+                         "Tempo_nproc or 1)")
     ap.add_argument("-progress", action = "store_true")
     ap.add_argument("-version", "--version", dest = "version",
                     action = "store_true")
@@ -160,7 +185,8 @@ def main(argv = None):
         run_prefix(name, params, outdir = args.outdir, dt = args.dt, tf = args.tf,
                    eps = args.eps, chi_max = args.chi_max, memory = args.memory,
                    n_omega = args.nomega, n_tau = args.ntau,
-                   compress_sweeps = args.sweeps, progress = args.progress)
+                   compress_sweeps = args.sweeps, progress = args.progress,
+                   nproc = args.nproc)
     return 0
 
 

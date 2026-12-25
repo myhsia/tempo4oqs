@@ -33,6 +33,8 @@ source/
   compare_kernels.py          # C/K comparison vs HEOM and optional MKCT kernel
   check_tempo.py              # unit gates and reference-archive comparison
   config/A-base_line.yaml     # production spin-boson scenario (mkct4oqs convention)
+  config/B-no_bias.yaml ... F-highT.yaml  # linear robustness scenarios (base: A-base_line)
+  config/G-linear_quad.yaml   # quadratic-coupling scenario (raises NotImplementedError)
   config/T-smoke.yaml         # tiny frozen-binary smoke scenario
   library/qutils.py           # mkct4oqs shared primitives (synced copy)
   library/fsutils.py          # config/archive IO (synced copy)
@@ -123,13 +125,16 @@ python memkernel.py -prefix A-base_line -method heom \
   -dt-out 0.05 -tf 2
 ```
 
-The production `A-base_line` window is `[0,32]` at `Tempo_dt=0.05` in the YAML;
+The production `A_base_line` window is `[0,32]` at `Tempo_dt=0.05` in the YAML;
 the driver accepts `-dt`, `-tf`, `-eps`, `-chi-max`, `-memory`, `-nomega`,
-`-ntau`, `-sweeps`, `-outdir`, `-config-dir`, `-version`.
+`-ntau`, `-sweeps`, `-nproc`, `-outdir`, `-config-dir`, `-version`.  `-nproc`
+runs the four initial basis columns in parallel via joblib/loky (the `T-smoke`
+test with `-nproc 4` matches `-nproc 1` to max diff `0.0`).
 `tools/push-binaries.sh tempo` uploads the published linux-x64 bundle and
 configs to Yungu; production runs use `hpc-job` on the free `douwj` partition,
-from node-local scratch (`tools/cluster/run_long.sh`, `run_fine.sh`,
-`run_mid4.sh`, `run_long025.sh`).
+from node-local scratch (`tools/cluster/run_*.sh`: `run_long.sh`,
+`run_fine.sh`, `run_mid4.sh`, `run_mid8.sh`, `run_long025.sh`,
+`run_bf_tf8.sh`).
 
 ## Validation
 
