@@ -70,6 +70,12 @@ extrapolation (2 archives: `2 C_{dt/2}-C_dt`; 3 archives:
 `(8 C_{dt/4}-6 C_{dt/2}+C_dt)/3`).
 `source/memkernel.py` fits `kernel_<method>.npz` from that archive or from a
 resampled mkct4oqs `corrmat_heom/bary/pade` archive.
+`source/compare_kernels.py` fits both TEMPO and HEOM (and optionally a
+`kernel_mkct.npz` produced by the local-only `source/tools/mkct_kernel.py`)
+and writes `kernel_compare.{json,txt}`; on the refined `[0,2]` archive:
+`C_tempo vs HEOM 0.100%`, `K_tempo vs K_HEOM 3.96%`, `K_tempo vs K_MKCT
+5.21%`, `K_HEOM vs K_MKCT 3.55%`.  `tools/cluster/run_*.sh` are the
+frozen-binary production scripts submitted with `hpc-job` on Yungu `douwj`.
 
 ## Conventions and measured pitfalls
 

@@ -30,6 +30,7 @@ source/
   tempo.py                    # TEMPO driver -> corrmat_tempo.npz
   refine_tempo.py             # Richardson combination of dt, dt/2 (dt/4) archives
   memkernel.py                # integrated-GQME B-spline kernel fit -> kernel_<method>.npz
+  compare_kernels.py          # C/K comparison vs HEOM and optional MKCT kernel
   check_tempo.py              # unit gates and reference-archive comparison
   config/A-base_line.yaml     # production spin-boson scenario (mkct4oqs convention)
   config/T-smoke.yaml         # tiny frozen-binary smoke scenario
@@ -44,8 +45,9 @@ source/
     tempo.py                  # TEMPO path-MPS recursion (finite memory optional)
     kernel.py                 # K(0), integrated-GQME spline least-squares fit
   tools/session_check.sh|py   # repository session check (declared below)
+  tools/mkct_kernel.py        # local-only helper: mkct4oqs barycentric kernel -> npz
 tools/                        # build/fetch/push binaries, verify_binary.py
-  cluster/                  # production job scripts (run_long/fine/mid4)
+  cluster/                  # production job scripts (run_long/fine/mid4/long025)
 .github/                      # CI, frozen binaries, tempo-env composite action
 ```
 
@@ -109,6 +111,13 @@ python memkernel.py -prefix A-base_line -method tempo -knot-spacing 0.2
 python memkernel.py -prefix A-base_line -method tempo \
   -input output/data/A_base_line_refined/corrmat_tempo.npz \
   -outdir output/data/A_base_line_refined -knot-spacing 0.2
+# local-only: extract the mkct4oqs barycentric kernel and compare
+python tools/mkct_kernel.py -prefix A_base_line -mkct-root ../../mkct4oqs \
+  -out /tmp/kernel_mkct.npz -tf 2 -dt 0.05
+python compare_kernels.py -prefix A_base_line \
+  -tempo output/data/A_base_line_refined/corrmat_tempo.npz \
+  -mkct-kernel /tmp/kernel_mkct.npz \
+  -outdir output/data/A_base_line_refined
 python memkernel.py -prefix A-base_line -method heom \
   -input ../../mkct4oqs/source/output/data/A-base_line/corrmat_heom.npz \
   -dt-out 0.05 -tf 2
@@ -120,7 +129,7 @@ the driver accepts `-dt`, `-tf`, `-eps`, `-chi-max`, `-memory`, `-nomega`,
 `tools/push-binaries.sh tempo` uploads the published linux-x64 bundle and
 configs to Yungu; production runs use `hpc-job` on the free `douwj` partition,
 from node-local scratch (`tools/cluster/run_long.sh`, `run_fine.sh`,
-`run_mid4.sh`).
+`run_mid4.sh`, `run_long025.sh`).
 
 ## Validation
 
@@ -133,9 +142,10 @@ Reference gates need the local mkct4oqs archives and are run locally or on the
 cluster: on `A_base_line` `[0,2]` the C error vs HEOM is 1.45% / 0.720% /
 0.346% at `dt=0.05/0.025/0.0125`, Richardson-refined C is 0.100%, and the
 refined fitted kernel differs from the HEOM-derived fitted kernel by 3.96%
-Frobenius (fit residuals 2.9e-4 / 2.4e-4; the HEOM-derived fit itself differs
-from the stored `mkct4oqs` barycentric kernel by 3.55%).  All numerical claims
-carry the command and the measured value.
+Frobenius and directly from the mkct4oqs barycentric kernel by 5.21%
+(residuals 2.9e-4 / 2.4e-4; the HEOM-derived fit itself differs from the
+barycentric kernel by 3.55%).  All numerical claims carry the command and the
+measured value.
 
 Session check: `source/tools/session_check.sh`
 
