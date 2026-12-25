@@ -65,6 +65,9 @@ Implemented in `source/library/tempo_core/`:
 
 `source/tempo.py` computes all four initial basis columns and writes
 `output/data/<prefix>/corrmat_tempo.npz` in the grouped mkct4oqs schema.
+`source/refine_tempo.py` combines coarse-to-fine archives by Richardson
+extrapolation (2 archives: `2 C_{dt/2}-C_dt`; 3 archives:
+`(8 C_{dt/4}-6 C_{dt/2}+C_dt)/3`).
 `source/memkernel.py` fits `kernel_<method>.npz` from that archive or from a
 resampled mkct4oqs `corrmat_heom/bary/pade` archive.
 
@@ -78,7 +81,11 @@ resampled mkct4oqs `corrmat_heom/bary/pade` archive.
 - The simple centred-strip discretisation is **first order in `dt`** for
   `C(t)`: on `A-base_line` `[0,2]`, relative Frobenius error vs HEOM is
   1.45% at `dt=0.05` and 0.72% at `dt=0.025`; `2 C_{dt/2} - C_dt` cancels
-  the leading error (0.105%).  `dt` convergence is a required measurement.
+  The simple centred-strip discretisation is **first order in `dt`** for
+  `C(t)`: on `A_base_line` `[0,2]`, relative Frobenius error vs HEOM is
+  1.45% / 0.720% / 0.346% at `dt=0.05/0.025/0.0125`; `2 C_{dt/2} - C_dt`
+  gives 0.105% and the nested `(8 C_{dt/4}-6 C_{dt/2}+C_dt)/3` gives 0.100%.
+  `dt` convergence is a required measurement; use `refine_tempo.py`.
 - First-step population error is O(dt^3) but coherence initial states have
   O(dt^2) local / O(dt) global error; do not infer global order from one
   initial state.
@@ -89,9 +96,10 @@ resampled mkct4oqs `corrmat_heom/bary/pade` archive.
   middle-point/left-rectangle TTM inversion; both amplify the time-discretisation
   error (see `REJECTED.md`).  Use `fit_kernel_from_corrmat` (integrated
   equation, no derivative).  On `[0,2]` with `knot_spacing=0.2`, the fitted
-  kernel from HEOM C agrees with the mkct4oqs barycentric kernel to ~3.5%
-  Frobenius; Richardson-extrapolated TEMPO C (`dt=0.05/0.025`) agrees to
-  ~4.3%; raw `dt=0.05` TEMPO C is ~60% off.
+  kernel from HEOM C agrees with the mkct4oqs barycentric kernel to ~3.55%
+  Frobenius; the refined TEMPO C (`0.05/0.025/0.0125`) fitted kernel agrees
+  with the HEOM-derived fit to ~3.96% (residuals 2.9e-4 / 2.4e-4); raw
+  `dt=0.05` TEMPO C is ~70% off.
 - `memkernel.py -fit-tf`: the kernel decays to ~0 by `t~2`; fitting a long
   production archive on a long window with a fine uniform knot grid is
   ill-conditioned, so fit the window where the kernel lives (or use coarser
@@ -108,8 +116,14 @@ python check_tempo.py --unit
 python tempo.py -prefix T-smoke -outdir output/smoke
 python tempo.py -prefix A-base_line -tf 2 -outdir output/data/A_base_line
 python check_tempo.py --archive A_base_line --outdir output/data/A_base_line
-python memkernel.py -prefix A_base_line -method tempo \
-  -input output/data/A_base_line/corrmat_tempo.npz
+python refine_tempo.py \
+  -coarse output/data/A_base_line/corrmat_tempo.npz \
+           output/data/A_base_line_025/corrmat_tempo.npz \
+           output/data/A_base_line_dt0125_tf2/corrmat_tempo.npz \
+  -outdir output/data/A_base_line_refined
+python memkernel.py -prefix A-base_line -method tempo \
+  -input output/data/A_base_line_refined/corrmat_tempo.npz \
+  -outdir output/data/A_base_line_refined -knot-spacing 0.2
 python memkernel.py -prefix A-base_line -method heom \
   -input ../../mkct4oqs/source/output/data/A_base_line/corrmat_heom.npz \
   -dt-out 0.05 -tf 2

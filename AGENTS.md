@@ -28,6 +28,7 @@ TEMPO-specific science and engineering in `.opencode/skills/SKILL.md`.
 ```text
 source/
   tempo.py                    # TEMPO driver -> corrmat_tempo.npz
+  refine_tempo.py             # Richardson combination of dt, dt/2 (dt/4) archives
   memkernel.py                # integrated-GQME B-spline kernel fit -> kernel_<method>.npz
   check_tempo.py              # unit gates and reference-archive comparison
   config/A-base_line.yaml     # production spin-boson scenario (mkct4oqs convention)
@@ -44,6 +45,7 @@ source/
     kernel.py                 # K(0), integrated-GQME spline least-squares fit
   tools/session_check.sh|py   # repository session check (declared below)
 tools/                        # build/fetch/push binaries, verify_binary.py
+  cluster/                  # production job scripts (run_long/fine/mid4)
 .github/                      # CI, frozen binaries, tempo-env composite action
 ```
 
@@ -69,8 +71,10 @@ the cluster, never committed.  `REJECTED.md` records rejected constructions.
   discretisation converges first order in `dt` for the full C(t) (measured on
   `A-base_line`: Frobenius error 1.45% at `dt=0.05`, 0.72% at `dt=0.025` over
   `[0,2]`); temporal convergence must be measured, not assumed.  Richardson
-  extrapolation `2 C_{dt/2} - C_dt` cancels the leading error (0.105% over
-  `[0,2]`).
+  extrapolation `refine_tempo.py` cancels the leading error: two archives give
+  `2 C_{dt/2} - C_dt` (0.105% over `[0,2]` for `0.05/0.025`), three archives
+  give `(8 C_{dt/4} - 6 C_{dt/2} + C_dt)/3` (0.100% over `[0,2]` for
+  `0.05/0.025/0.0125`).
 - `Tempo_memory: null` means full history; an integer cuts off the influence
   function beyond that many steps and sums out the oldest site (QUAPI-style
   sliding window).  Test cutoff convergence — the Ohmic algebraic tail decays
@@ -96,7 +100,15 @@ python check_tempo.py --unit                       # ~10 s analytic/synthetic ga
 python tempo.py -prefix T-smoke -outdir output/smoke   # ~0.3 s smoke run
 python tempo.py -prefix A-base_line -tf 2 -outdir output/data/A-base_line
 python check_tempo.py --archive A-base_line        # vs mkct4oqs corrmat_heom
+python refine_tempo.py \
+  -coarse output/data/A_base_line/corrmat_tempo.npz \
+           output/data/A_base_line_025/corrmat_tempo.npz \
+           output/data/A_base_line_dt0125_tf2/corrmat_tempo.npz \
+  -outdir output/data/A_base_line_refined
 python memkernel.py -prefix A-base_line -method tempo -knot-spacing 0.2
+python memkernel.py -prefix A-base_line -method tempo \
+  -input output/data/A_base_line_refined/corrmat_tempo.npz \
+  -outdir output/data/A_base_line_refined -knot-spacing 0.2
 python memkernel.py -prefix A-base_line -method heom \
   -input ../../mkct4oqs/source/output/data/A-base_line/corrmat_heom.npz \
   -dt-out 0.05 -tf 2
@@ -107,7 +119,8 @@ the driver accepts `-dt`, `-tf`, `-eps`, `-chi-max`, `-memory`, `-nomega`,
 `-ntau`, `-sweeps`, `-outdir`, `-config-dir`, `-version`.
 `tools/push-binaries.sh tempo` uploads the published linux-x64 bundle and
 configs to Yungu; production runs use `hpc-job` on the free `douwj` partition,
-from node-local scratch.
+from node-local scratch (`tools/cluster/run_long.sh`, `run_fine.sh`,
+`run_mid4.sh`).
 
 ## Validation
 
@@ -117,7 +130,12 @@ Unit gates run in CI on every source/config change:
 (`K_rel 8.9e-6`), and exact single-oscillator dynamics (first-order dt
 convergence, `6.6e-3 -> 3.2e-3` for `dt=0.1 -> 0.05`).
 Reference gates need the local mkct4oqs archives and are run locally or on the
-cluster.  All numerical claims carry the command and the measured value.
+cluster: on `A_base_line` `[0,2]` the C error vs HEOM is 1.45% / 0.720% /
+0.346% at `dt=0.05/0.025/0.0125`, Richardson-refined C is 0.100%, and the
+refined fitted kernel differs from the HEOM-derived fitted kernel by 3.96%
+Frobenius (fit residuals 2.9e-4 / 2.4e-4; the HEOM-derived fit itself differs
+from the stored `mkct4oqs` barycentric kernel by 3.55%).  All numerical claims
+carry the command and the measured value.
 
 Session check: `source/tools/session_check.sh`
 
