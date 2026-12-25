@@ -68,7 +68,7 @@ def load_npz(path):
                 continue
             try:
                 arrays[member[:-4]] = read_npy(archive.read(member))
-            except ValueError:
+            except (ValueError, KeyError):
                 continue
     return arrays
 
