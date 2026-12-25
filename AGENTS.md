@@ -1,0 +1,139 @@
+# tempo4oqs
+
+Time-evolving matrix product operator (TEMPO) for the spin-boson open quantum
+system, computing the exact non-Markovian reduced basis correlation matrix
+`C(t)` and extracting the generalized quantum master equation (GQME) memory
+kernel `K(t)`.  The conventions, physical parameters and archive schema match
+the companion `mkct4oqs` checkout so the two methods can be compared directly.
+
+## Shared rules
+
+Repo etiquette, Python style, the git/PR workflow, LaTeX style, tooling and
+upkeep are machine-global: see the `repo-rules` skill
+(`~/.config/opencode/skills/repo-rules/SKILL.md`).  This repository keeps the
+TEMPO-specific science and engineering in `.opencode/skills/SKILL.md`.
+
+## Environment
+
+- Conda env `tempo` from `source/environment.yaml` (Python 3.15 + unpinned
+  `source/requirements.txt`: numpy, scipy, pyyaml, joblib, mpmath).
+- Run every driver from `source/` with the env active.  Locally the developer
+  environment `mkct` has the same packages and is used for smoke runs; CI
+  builds the `tempo` env from `environment.yaml`.
+- Entry points: `python tempo.py`, `python memkernel.py`,
+  `python check_tempo.py --unit`.
+
+## Project layout
+
+```text
+source/
+  tempo.py                    # TEMPO driver -> corrmat_tempo.npz
+  memkernel.py                # integrated-GQME B-spline kernel fit -> kernel_<method>.npz
+  check_tempo.py              # unit gates and reference-archive comparison
+  config/A-base_line.yaml     # production spin-boson scenario (mkct4oqs convention)
+  config/T-smoke.yaml         # tiny frozen-binary smoke scenario
+  library/qutils.py           # mkct4oqs shared primitives (synced copy)
+  library/fsutils.py          # config/archive IO (synced copy)
+  library/paths.py            # resource/config/version resolver (synced copy)
+  library/corrmat.py          # basis operators, observables (synced copy)
+  library/tempo_core/
+    model.py                  # spin-boson conventions, Omega, system propagator
+    influence.py              # alpha(t), QUAPI eta_n, influence factor tables
+    mps.py                    # complex MPS, SVD compression, contraction
+    tempo.py                  # TEMPO path-MPS recursion (finite memory optional)
+    kernel.py                 # K(0), integrated-GQME spline least-squares fit
+  tools/session_check.sh|py   # repository session check (declared below)
+tools/                        # build/fetch/push binaries, verify_binary.py
+.github/                      # CI, frozen binaries, tempo-env composite action
+```
+
+`source/output/` is gitignored; data archives are local or brought back from
+the cluster, never committed.  `REJECTED.md` records rejected constructions.
+
+## Conventions and pitfalls
+
+- Model (identical to `mkct4oqs`): `H_S = (epsilon/2) sigma_z + Delta sigma_x`,
+  `V = sigma_z/2`, `J(w) = pi*lambd/wC * w * exp(-w/wC)`, Ohmic 4x4 Liouville
+  basis `|0><0|, |0><1|, |1><0|, |1><1|`, `C(0)=I`,
+  `dC/dt = Omega C + int_0^t K(tau) C(t-tau) dtau`.
+- `Omega` is the system Liouvillian `Tr[phi_j^dagger i[H_S,phi_i]]`; it equals
+  the stored `mkct4oqs` `Omega_1 / scale` exactly.
+- The bath correlation function uses the `qutils` convention
+  `alpha(t) = (1/pi) int dw J(w) [coth(beta w/2) cos(wt) - i sin(wt)]`,
+  with `alpha(0) = eta_0 = 2.934802200545` for `A-base_line` and
+  `K(0) = -alpha(0) [V,[V,.]]` projected onto the basis (checked to 4e-13
+  against the stored moments).
+- The TEMPO influence coefficients are the strip-overlap integrals
+  `eta_n = int_{I_n} int_{I_0} alpha(t'-t'')` (`n>=1`), with the one-sided
+  `eta_0 = int_0^dt (dt-tau) alpha(tau) dtau`.  This simple quasi-adiabatic
+  discretisation converges first order in `dt` for the full C(t) (measured on
+  `A-base_line`: Frobenius error 1.45% at `dt=0.05`, 0.72% at `dt=0.025` over
+  `[0,2]`); temporal convergence must be measured, not assumed.  Richardson
+  extrapolation `2 C_{dt/2} - C_dt` cancels the leading error (0.105% over
+  `[0,2]`).
+- `Tempo_memory: null` means full history; an integer cuts off the influence
+  function beyond that many steps and sums out the oldest site (QUAPI-style
+  sliding window).  Test cutoff convergence — the Ohmic algebraic tail decays
+  slowly (`|eta_n| ~ 1e-4` at 3.5 time units).
+- `Tempo_eps` is the relative SVD threshold and `Tempo_chi_max` the bond
+  dimension cap; `eps=1e-8, chi_max=32` matched the converged `eps=1e-12`
+  single-mode result to the printed precision (unit gate).
+- Kernel extraction does **not** differentiate `C`: `fit_kernel_from_corrmat`
+  solves the integrated GQME
+  `C(t)-I-Omega int_0^t C = int_0^t ds int_0^s dtau K(tau) C(s-tau)`
+  with clamped cubic B-splines for `K` (first coefficient fixed to `K(0)`).
+  Direct finite-difference/transfer-tensor deconvolution of coarse TEMPO data
+  was rejected; see `REJECTED.md`.
+- `memkernel.py -method heom|bary|pade -input PATH -dt-out 0.05` resamples a
+  stored mkct4oqs archive onto the TEMPO grid and runs the identical fit; no
+  mkct4oqs import is needed at runtime.
+
+## Workflows
+
+```bash
+# from source/ with the tempo (or mkct) environment active
+python check_tempo.py --unit                       # ~10 s analytic/synthetic gates
+python tempo.py -prefix T-smoke -outdir output/smoke   # ~0.3 s smoke run
+python tempo.py -prefix A-base_line -tf 2 -outdir output/data/A-base_line
+python check_tempo.py --archive A-base_line        # vs mkct4oqs corrmat_heom
+python memkernel.py -prefix A-base_line -method tempo -knot-spacing 0.2
+python memkernel.py -prefix A-base_line -method heom \
+  -input ../../mkct4oqs/source/output/data/A-base_line/corrmat_heom.npz \
+  -dt-out 0.05 -tf 2
+```
+
+The production `A_base_line` window is `[0,32]` at `Tempo_dt=0.05` in the YAML;
+the driver accepts `-dt`, `-tf`, `-eps`, `-chi-max`, `-memory`, `-nomega`,
+`-ntau`, `-sweeps`, `-outdir`, `-config-dir`, `-version`.
+`tools/push-binaries.sh tempo` uploads the published linux-x64 bundle and
+configs to Yungu; production runs use `hpc-job` on the free `douwj` partition,
+from node-local scratch.
+
+## Validation
+
+Unit gates run in CI on every source/config change:
+`alpha(0)` vs mpmath quadrature (`1.4e-13`), `Omega` (0 dev), free evolution
+(`9e-15`), MPS compression (`4.5e-15`), synthetic exponential-kernel fit
+(`K_rel 8.9e-6`), and exact single-oscillator dynamics (first-order dt
+convergence, `6.6e-3 -> 3.2e-3` for `dt=0.1 -> 0.05`).
+Reference gates need the local mkct4oqs archives and are run locally or on the
+cluster.  All numerical claims carry the command and the measured value.
+
+Session check: `source/tools/session_check.sh`
+
+## CI and frozen binaries
+
+`.github/workflows/ci.yaml`: `syntax`, cached conda env `build_env`,
+`config`, and `unit` (`python check_tempo.py --unit`).
+`.github/workflows/binaries.yaml` runs when CI is green on `main`: builds
+linux-x64/linux-arm64 in `manylinux_2_28`, macos-arm64 on `macos-15`, verifies
+the frozen `tempo` executable with `tools/verify_binary.py`, audits the glibc
+2.28 floor, runs the tarball in bare `rockylinux:9`, and publishes release
+`bin-<sha7>`.  `bash tools/fetch-binaries.sh tempo` checks out and verifies the
+host bundle; `bash tools/push-binaries.sh tempo` installs it on the cluster.
+
+## Git style
+
+See the global `repo-rules` skill (`type(scope): summary`; commit only when
+asked; never commit output or secrets).  Commit scopes: `tempo`, `kernel`,
+`mps`, `config`, `ci`, `tools`, `docs`.

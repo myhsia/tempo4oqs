@@ -1,0 +1,10 @@
+name: tempo
+channels:
+  - defaults
+  - conda-pypi
+dependencies:
+  # Interpreter pin moves with the sibling repositories; dependabot ignores
+  # patch releases of python.
+  - python=3.15
+  - pip:
+    - -r requirements.txt

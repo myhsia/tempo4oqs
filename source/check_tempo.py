@@ -1,0 +1,276 @@
+# %%
+"""Regressions for tempo4oqs.
+
+Unit gates (CI, no reference data)::
+
+    python check_tempo.py --unit
+
+Reference-data gate (local; needs a corrmat archive)::
+
+    python check_tempo.py --archive A-base_line \
+        -ref-data ../mkct4oqs/source/output/data
+"""
+import argparse
+import os
+import sys
+
+import numpy as np
+
+sys.pycache_prefix = os.path.abspath("./output/pycache")
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                "library"))
+
+from scipy.linalg import expm
+from scipy.interpolate import CubicSpline
+from scipy.integrate import solve_ivp
+from numpy.polynomial.legendre import leggauss
+
+from tempo_core.model import SpinBoson, basis_operators
+from tempo_core.influence import (alpha_values, omega_grid, eta_coefficients)
+from tempo_core.tempo import evolve
+from tempo_core.kernel import (kernel_initial, fit_kernel_from_corrmat)
+
+
+def report(name, ok, detail):
+    print(f"check: {name} {'ok' if ok else 'FAIL'} ({detail})", flush = True)
+    return bool(ok)
+
+
+def test_model_and_bath():
+    m = SpinBoson(epsilon = 2.0, Delta = 1.0, beta = 0.5, lambd = 0.5, wC = 4.0)
+    om, wt = omega_grid(0.5, 4.0, 0.5, n_nodes = 1024)
+    a0 = alpha_values([0.0], 0.5, 4.0, 0.5, om, wt)[0]
+    # exact analytic alpha(0) = (1/pi) int J coth; compare with mpmath quad
+    import mpmath as mp
+    def integrand(w):
+        j = mp.pi * mp.mpf(0.5) / 4.0 * w * mp.exp(-w / 4.0)
+        return j / mp.pi / mp.tanh(mp.mpf(0.5) * w / 2.0)
+    ref = float(mp.quad(integrand, [0, mp.inf]))
+    ok = report("alpha(0)", abs(a0 - ref) / abs(ref) < 1e-8,
+                f"ours={a0.real:.12f} mpmath={ref:.12f} rel="
+                f"{abs(a0-ref)/abs(ref):.2e}")
+    # K(0) equals -alpha(0) [V,[V,.]]
+    K0 = kernel_initial(m, a0)
+    ok &= report("K(0) diagonal", abs(K0[1, 1] + a0) < 1e-10 and
+                 abs(K0[2, 2] + a0) < 1e-10,
+                 f"K11={K0[1,1]:.6f} K22={K0[2,2]:.6f}")
+    # Omega matches explicit commutator
+    Om = m.system_liouvillian()
+    B = basis_operators(2)
+    dev = 0.0
+    for j, phi in enumerate(B):
+        for i, psi in enumerate(B):
+            want = np.trace(psi.conj().T @ (1j * (m.H_S @ phi - phi @ m.H_S)))
+            dev = max(dev, abs(Om[j, i] - want))
+    ok &= report("Omega", dev < 1e-14, f"dev={dev:.2e}")
+    return ok
+
+
+def test_free_evolution():
+    m = SpinBoson(epsilon = 2.0, Delta = 1.0, beta = 0.5, lambd = 0.0, wC = 4.0)
+    dt = 0.1
+    n = 8
+    rho0 = np.array([[1, 0], [0, 0]], dtype = complex)
+    res = evolve(m, rho0, dt, n, eta = np.zeros(n + 1), memory = n, eps = 1e-12)
+    U = expm(-1j * m.H_S * dt)
+    r = rho0.copy()
+    err = 0.0
+    for k in range(n + 1):
+        err = max(err, float(np.max(np.abs(res.rho[k] - r))))
+        r = U @ r @ U.conj().T
+    return report("free evolution", err < 1e-10, f"max_err={err:.2e}")
+
+
+def test_single_mode():
+    eps, Delta, beta, w0, c = 1.0, 0.7, 0.8, 2.0, 0.8
+    m = SpinBoson(epsilon = eps, Delta = Delta, beta = beta, lambd = 0.0, wC = 4.0)
+    coth = 1.0 / np.tanh(beta * w0 / 2.0)
+
+    def alpha_s(t):
+        return 0.5 * c * c * (coth * np.cos(w0 * t) - 1j * np.sin(w0 * t))
+
+    def eta_single(dt, mem, n_tau = 64):
+        x, w = leggauss(n_tau)
+        x = 0.5 * (x + 1)
+        w = 0.5 * w
+        def seg(a, b, inc):
+            tau = a + (b - a) * x
+            wt = (tau - a) if inc else (b - tau)
+            return np.sum(w * (b - a) * wt * alpha_s(tau))
+        eta = np.zeros(mem + 1, dtype = complex)
+        eta[0] = seg(0.0, dt, False)
+        for k in range(1, mem + 1):
+            eta[k] = seg((k - 1) * dt, k * dt, True) + \
+                seg(k * dt, (k + 1) * dt, False)
+        return eta
+
+    nmax = 24
+    a = np.diag(np.sqrt(np.arange(1, nmax)), 1)
+    ad = a.T
+    q = (a + ad) / np.sqrt(2)
+    I2 = np.eye(2)
+    Ib = np.eye(nmax)
+    H = (np.kron(m.H_S, Ib) +
+         np.kron(I2, w0 * np.diag(np.arange(nmax))) +
+         np.kron(m.V, c * q))
+    pb = np.diag(np.exp(-beta * w0 * np.arange(nmax)))
+    pb /= np.trace(pb)
+    rho0 = np.array([[1, 0], [0, 0]], dtype = complex)
+    rho_tot = np.kron(rho0, pb)
+
+    def red(r):
+        return np.einsum("aibi->ab", r.reshape(2, nmax, 2, nmax))
+
+    tf = 0.8
+    errs = {}
+    for dt in (0.1, 0.05):
+        n = int(round(tf / dt))
+        res = evolve(m, rho0, dt, n, eta = eta_single(dt, n), memory = n,
+                     eps = 1e-12, chi_max = None)
+        Ud = expm(-1j * H * dt)
+        r = rho_tot.copy()
+        e = 0.0
+        for k in range(1, n + 1):
+            r = Ud @ r @ Ud.conj().T
+            e = max(e, float(np.max(np.abs(res.rho[k] - red(r)))))
+        errs[dt] = e
+    ok = (errs[0.05] < 5e-3 and errs[0.05] < 0.75 * errs[0.1])
+    return report("single-mode exact", ok,
+                  f"dt0.1={errs[0.1]:.3e} dt0.05={errs[0.05]:.3e} "
+                  f"ratio={errs[0.1]/errs[0.05]:.2f}")
+
+
+def test_kernel_synthetic():
+    m = SpinBoson(epsilon = 2.0, Delta = 1.0, beta = 0.5, lambd = 0.5, wC = 4.0)
+    om, wt = omega_grid(0.5, 4.0, 0.5, n_nodes = 1024)
+    a0 = alpha_values([0.0], 0.5, 4.0, 0.5, om, wt)[0]
+    K0 = kernel_initial(m, a0)
+    Om = m.system_liouvillian()
+    D = 4
+    gamma = 1.5
+    # K(t) = K0 exp(-gamma t): augment C with X = int_0^t e^{-gamma(t-s)} C(s) ds
+    def rhs(_t, y):
+        C = y[:D * D].reshape(D, D)
+        X = y[D * D:].reshape(D, D)
+        return np.concatenate([(Om @ C + K0 @ X).ravel(),
+                               (C - gamma * X).ravel()])
+    y0 = np.zeros(2 * D * D, dtype = complex)
+    y0[:D * D] = np.eye(D).ravel()
+    sol = solve_ivp(rhs, (0.0, 1.0), y0, method = "DOP853",
+                    rtol = 1e-12, atol = 1e-12, dense_output = True)
+    t = np.arange(41, dtype = float) * 0.025
+    C = sol.sol(t)[:D * D].T.reshape(-1, D, D)
+    _, K, knots, coefs, residual = fit_kernel_from_corrmat(
+        t, C, Om, K0, knot_spacing = 0.2, t_eval = t)
+    Kex = K0[None, :, :] * np.exp(-gamma * t)[:, None, None]
+    err = float(np.linalg.norm(K - Kex) / np.linalg.norm(Kex))
+    return report("kernel synthesis", err < 1e-3 and residual < 1e-2,
+                  f"K_rel={err:.2e} residual={residual:.2e}")
+
+
+def test_mps_compression():
+    from tempo_core.mps import compress
+    rng = np.random.default_rng(0)
+    # random MPS length 5, physical dim 4, bond dims growing then capped
+    dims = [1, 6, 8, 6, 4, 1]
+    A = [rng.normal(size = (dims[i], 4, dims[i + 1])) +
+         1j * rng.normal(size = (dims[i], 4, dims[i + 1]))
+         for i in range(5)]
+
+    def dense(tensors):
+        T = tensors[0]
+        for X in tensors[1:]:
+            T = np.tensordot(T, X, axes = (-1, 0))
+        return T.reshape(4 ** len(tensors))
+    exact = dense(A)
+    Ac, _ = compress(A, eps = 1e-14, chi_max = None, sweeps = 2)
+    got = dense(Ac)
+    norm = np.linalg.norm(exact)
+    err = np.linalg.norm(got - exact) / norm
+    return report("MPS compression", err < 1e-11, f"rel_err={err:.2e}")
+
+
+def unit_tests():
+    ok = True
+    ok &= test_model_and_bath()
+    ok &= test_free_evolution()
+    ok &= test_mps_compression()
+    ok &= test_kernel_synthetic()
+    ok &= test_single_mode()
+    print("check: unit " + ("passed" if ok else "FAILED"))
+    return 0 if ok else 1
+
+
+def _load_group_case(path, case = "qhm"):
+    with np.load(path) as f:
+        return f["t_" + case].copy(), f[case].copy()
+
+
+def _interp_C(t_src, C_src, t_dst):
+    out = np.zeros((len(t_dst),) + C_src.shape[1:], dtype = complex)
+    for idx in np.ndindex(C_src.shape[1:]):
+        y = C_src[(slice(None),) + idx]
+        out[(slice(None),) + idx] = (CubicSpline(t_src, y.real)(t_dst) +
+                                     1j * CubicSpline(t_src, y.imag)(t_dst))
+    return out
+
+
+def archive_test(prefix, ref_data, dt_out = 0.05, outdir = None):
+    data_dir = outdir if outdir is not None else "./output/data/" + prefix
+    t_t, C_t = _load_group_case(os.path.join(data_dir, "corrmat_tempo.npz"))
+    t_r, C_r = _load_group_case(os.path.join(ref_data, prefix,
+                                             "corrmat_heom.npz"))
+    tf = min(t_t[-1], t_r[-1])
+    mask = t_t <= tf + 1e-12
+    tt = t_t[mask]
+    Ct = C_t[mask]
+    Cr = _interp_C(t_r, C_r, tt)
+    dC = np.linalg.norm(Ct - Cr) / np.linalg.norm(Cr)
+    maxC = float(np.max(np.abs(Ct - Cr)))
+    print(f"check: {prefix} C(t) vs HEOM rel_F={dC*100:.3f}% "
+          f"max_abs={maxC:.3e} window=[0,{tf:g}]", flush = True)
+    # kernel comparison on a common uniform grid
+    from memkernel import resample
+    t_k, Ck = resample(tt, Ct, dt_out, tf = tf)
+    tr_k, Crk = resample(t_r, C_r, dt_out, tf = tf)
+    m = SpinBoson(epsilon = 2.0, Delta = 1.0, beta = 0.5, lambd = 0.5, wC = 4.0)
+    om, wt = omega_grid(0.5, 4.0, 0.5, n_nodes = 1024)
+    a0 = alpha_values([0.0], 0.5, 4.0, 0.5, om, wt)[0]
+    Om = m.system_liouvillian()
+    K0 = kernel_initial(m, a0)
+    _, Kt, _, _, rest = fit_kernel_from_corrmat(
+        t_k, Ck, Om, K0, knot_spacing = 0.2, t_eval = t_k)
+    _, Kr, _, _, resr = fit_kernel_from_corrmat(
+        tr_k, Crk, Om, K0, knot_spacing = 0.2, t_eval = tr_k)
+    dK = np.linalg.norm(Kt - Kr) / np.linalg.norm(Kr)
+    print(f"check: {prefix} K(t) vs HEOM-derived K rel_F={dK*100:.3f}% "
+          f"(fit residuals {rest:.2e}/{resr:.2e}) "
+          f"|K(0)|={np.linalg.norm(Kt[0]):.4g} "
+          f"|K(tf)|={np.linalg.norm(Kt[-1]):.4g}", flush = True)
+    return 0
+
+
+def main(argv = None):
+    ap = argparse.ArgumentParser(description = "tempo4oqs regressions.")
+    ap.add_argument("--unit", action = "store_true")
+    ap.add_argument("--archive", type = str, default = None)
+    ap.add_argument("--ref-data", type = str,
+                    default = "../../mkct4oqs/source/output/data")
+    ap.add_argument("--dt-out", type = float, default = 0.05)
+    ap.add_argument("--outdir", type = str, default = None)
+    args = ap.parse_args(argv)
+    rc = 0
+    if args.unit:
+        rc |= unit_tests()
+    if args.archive:
+        rc |= archive_test(args.archive, args.ref_data, dt_out = args.dt_out,
+                           outdir = args.outdir)
+    if not args.unit and not args.archive:
+        ap.print_help()
+        rc = 2
+    return rc
+
+
+if __name__ == "__main__":
+    sys.exit(main())
+# %%

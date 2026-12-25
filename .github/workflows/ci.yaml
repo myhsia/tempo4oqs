@@ -1,0 +1,148 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**/*.md"]
+  pull_request:
+    paths-ignore: ["**/*.md"]
+  workflow_dispatch:
+  schedule:
+    - cron: '41 9 * * *'
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  changes:
+    name: Detect changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      source: ${{ steps.filter.outputs.source }}
+      config: ${{ steps.filter.outputs.config }}
+      unit: ${{ steps.filter.outputs.unit }}
+      need_env: ${{ steps.need.outputs.need_env }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Filter changed paths
+        id: filter
+        if: github.event_name != 'workflow_dispatch'
+        uses: dorny/paths-filter@v4
+        with:
+          filters: |
+            source:
+              - "source/**"
+              - ".github/workflows/ci.yaml"
+              - ".github/actions/tempo-env/**"
+            config:
+              - "source/config/**"
+              - "source/library/fsutils.py"
+              - "source/library/paths.py"
+              - "source/environment.yaml"
+              - "source/requirements.txt"
+              - ".github/workflows/ci.yaml"
+              - ".github/actions/tempo-env/**"
+            unit:
+              - "source/check_tempo.py"
+              - "source/tempo.py"
+              - "source/memkernel.py"
+              - "source/library/**"
+              - "source/environment.yaml"
+              - "source/requirements.txt"
+              - ".github/workflows/ci.yaml"
+              - ".github/actions/tempo-env/**"
+      - name: Combine
+        id: need
+        run: |
+          if [ "${{ steps.filter.outputs.config }}" = "true" ] \
+            || [ "${{ steps.filter.outputs.unit }}" = "true" ]; then
+            echo "need_env=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "need_env=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  syntax:
+    name: Syntax (compileall)
+    needs: changes
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || needs.changes.outputs.source == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.x"
+      - name: Byte-compile the sources
+        env:
+          PYTHONPYCACHEPREFIX: ${{ runner.temp }}/pycache
+        run: python -m compileall -q -x '(^|[/\\])output([/\\]|$)' source
+
+  build_env:
+    name: Build environment (conda)
+    needs: changes
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || needs.changes.outputs.need_env == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Set up the tempo environment
+        uses: ./.github/actions/tempo-env
+        with:
+          build: "true"
+
+  config:
+    name: Config resolution
+    needs: [changes, build_env]
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || needs.changes.outputs.config == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash -el {0}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/tempo-env
+      - name: Config resolution check
+        working-directory: source
+        run: |
+          conda activate tempo
+          python - <<'PY'
+          import glob, os, sys
+          sys.path.insert(0, os.path.abspath("library"))
+          from fsutils import load_config, parse_xlims
+          KEYS = ("linear", "quadratic", "Delta", "epsilon", "beta",
+                  "lambd", "wC", "Tempo_dt", "Tempo_eps",
+                  "Tempo_chi_max", "xlims_calc")
+          for path in sorted(glob.glob("config/*.yaml")):
+              prefix = os.path.splitext(os.path.basename(path))[0]
+              params = load_config(prefix)
+              missing = [key for key in KEYS if key not in params]
+              assert not missing, f"{prefix}: missing {missing}"
+              parse_xlims(params["xlims_calc"], reorder=True)
+              print(f"{prefix}: OK")
+          print("configs OK")
+          PY
+
+  unit:
+    name: TEMPO unit gates
+    needs: [changes, build_env]
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || needs.changes.outputs.unit == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash -el {0}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/tempo-env
+      - name: Unit regressions
+        working-directory: source
+        run: |
+          conda activate tempo
+          python check_tempo.py --unit

@@ -1,0 +1,120 @@
+---
+name: tempo
+description: TEMPO path-integral dynamics and GQME memory-kernel extraction for the spin-boson model — use when working on tempo4oqs, comparing its C(t)/K(t) with mkct4oqs, or extending the influence functional.
+license: MIT
+compatibility: opencode
+metadata:
+  audience: maintainers
+  workflow: github
+---
+
+# TEMPO for the spin-boson model
+
+## Repository rules
+
+Repo etiquette, Python style, the git/PR workflow, tooling and upkeep are
+machine-global: see the `repo-rules` skill.  This skill carries the project's
+physics, algorithm and numerical conventions.
+
+## Background
+
+Model (same as `mkct4oqs`, from `qutils.spin_boson`):
+
+```text
+H = H_S + H_B + V U(q)
+H_S = (epsilon/2) sigma_z + Delta sigma_x     (LSBM, linear coupling)
+V   = sigma_z/2                                (diagonal in |0>,|1>)
+J(w)= pi * lambd / wC * w * exp(-w / wC)
+q_j = (b_j + b_j^dagger)/sqrt(2),  <q_j^2> = (1/2) coth(beta w/2)
+```
+
+The reduced basis correlation matrix is `C_{j k}(t) = Tr[phi_j rho_k(t)]`
+with `rho_k(0) = phi_k^dagger` in the basis `|0><0|, |0><1|, |1><0|, |1><1|`
+(`C(0)=I`).  It obeys the GQME
+
+```text
+dC/dt = Omega C(t) + int_0^t K(tau) C(t-tau) dtau,
+Omega_{ij} = Tr[phi_j^dagger i[H_S, phi_i]],
+K(0) = -alpha(0) [V,[V,.]] projected onto the basis,
+alpha(t) = (1/pi) int_0^inf dw J(w) [coth(beta w/2) cos(wt) - i sin(wt)].
+```
+
+`Omega` equals `mkct4oqs`'s stored `Omega_1 / scale` exactly; `K(0)` equals
+`Omega_2 - Omega_1^2` (verified to 4e-13 on `A-base_line` qhm).
+
+## Current work
+
+Implemented in `source/library/tempo_core/`:
+
+- `model.py`: `SpinBoson`, diagonal V eigenvalues for Liouville paths, exact
+  system propagator `U[s_new+,s_old+] conj(U[s_new-,s_old-])`, `Omega`.
+- `influence.py`: `alpha(t)` (analytic imaginary part, Gauss-Legendre omega
+  quadrature for the real part), QUAPI strip integrals
+  `eta_n = int_{I_n} dt' int_{I_0} dt'' alpha(t'-t'')` for `n>=1` and
+  one-sided `eta_0 = int_0^dt (dt-tau) alpha(tau)`, and the factor tables
+  `I_n(s_old,s_new)=exp(-(v_new+-v_new-)(eta_n v_old+ - eta_n^* v_old-))`.
+- `mps.py`: complex rank-3 MPS with SVD compression (relative threshold and
+  bond cap), reduced-density contraction, oldest-site summation.
+- `tempo.py`: the Strathearn TEMPO MPO update over a path MPS.  With a memory
+  cutoff, factors beyond `memory` are identity and the oldest site is summed
+  out, keeping a sliding window of `memory+1` sites; without one the full
+  history is kept.
+- `kernel.py`: `K(0)` and the integrated-GQME B-spline least-squares fit for
+  `K(t)`; the fit enforces `K(0)`, evaluates `K` only inside the fit window and
+  returns the residual.
+
+`source/tempo.py` computes all four initial basis columns and writes
+`output/data/<prefix>/corrmat_tempo.npz` in the grouped mkct4oqs schema.
+`source/memkernel.py` fits `kernel_<method>.npz` from that archive or from a
+resampled mkct4oqs `corrmat_heom/bary/pade` archive.
+
+## Conventions and measured pitfalls
+
+- `Tempo_memory: null` = full history.  A finite integer cuts off the
+  influence functional; the Ohmic tail decreases like `1/n^2` (measured for
+  `A-base_line`: `|eta_n| = 7.7e-5` at `n=40`, `3.4e-5` at `n=60` for
+  `dt=0.05`), so cutoff convergence is slow and must be measured (`mem=10`
+  moved `C` by 2.1e-2 and `mem=20` by 3.6e-3 on `[0,2]` against full history).
+- The simple centred-strip discretisation is **first order in `dt`** for
+  `C(t)`: on `A-base_line` `[0,2]`, relative Frobenius error vs HEOM is
+  1.45% at `dt=0.05` and 0.72% at `dt=0.025`; `2 C_{dt/2} - C_dt` cancels
+  the leading error (0.105%).  `dt` convergence is a required measurement.
+- First-step population error is O(dt^3) but coherence initial states have
+  O(dt^2) local / O(dt) global error; do not infer global order from one
+  initial state.
+- SVD truncation is not the limiting error: `eps=1e-6, chi_max=16`,
+  `1e-8/32`, `1e-10/64`, `1e-12/none` all agreed to the printed `dt=0.05`
+  error (7.18e-3 in the single-column probe); `chi` stays ~20-32.
+- Do **not** extract `K` by differentiating coarse TEMPO `C` or by direct
+  middle-point/left-rectangle TTM inversion; both amplify the time-discretisation
+  error (see `REJECTED.md`).  Use `fit_kernel_from_corrmat` (integrated
+  equation, no derivative).  On `[0,2]` with `knot_spacing=0.2`, the fitted
+  kernel from HEOM C agrees with the mkct4oqs barycentric kernel to ~3.5%
+  Frobenius; Richardson-extrapolated TEMPO C (`dt=0.05/0.025`) agrees to
+  ~4.3%; raw `dt=0.05` TEMPO C is ~60% off.
+- `memkernel.py -fit-tf`: the kernel decays to ~0 by `t~2`; fitting a long
+  production archive on a long window with a fine uniform knot grid is
+  ill-conditioned, so fit the window where the kernel lives (or use coarser
+  knots).
+- `quadratic: true` (`G-linear_quad`) is not implemented in `SpinBoson` (it
+  raises `NotImplementedError`): the Gaussian influence functional for the
+  full quadratic-coupling path sum is a later extension.
+
+## Workflows and validation
+
+```bash
+# from source/ with tempo or mkct env active
+python check_tempo.py --unit
+python tempo.py -prefix T-smoke -outdir output/smoke
+python tempo.py -prefix A-base_line -tf 2 -outdir output/data/A_base_line
+python check_tempo.py --archive A_base_line --outdir output/data/A_base_line
+python memkernel.py -prefix A_base_line -method tempo \
+  -input output/data/A_base_line/corrmat_tempo.npz
+python memkernel.py -prefix A-base_line -method heom \
+  -input ../../mkct4oqs/source/output/data/A_base_line/corrmat_heom.npz \
+  -dt-out 0.05 -tf 2
+```
+
+Unit gates and their measured values are in `AGENTS.md`; all are run by CI.
+Reference gates need local mkct4oqs archives (paths default to
+`../../mkct4oqs/source/output/data` from `source/`).

@@ -1,0 +1,24 @@
+# Unnecessary files
+*.zip
+*.pdf
+*.docx
+*Notes.bib
+.DS_Store
+*.bib
+*.aux
+*.bbl
+*.blg
+*.log
+*.out
+*.toc
+*.synctex.gz
+
+# Python aux files
+/**/__pycache__
+/**/*_legacy/
+/**/drafts/
+
+# Frozen-binary output and generated data
+/**/output/
+/**/dist/
+/**/media/

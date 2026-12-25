@@ -1,0 +1,20 @@
+# Fast smoke scenario for the frozen binary (not a production config).
+linear: true
+quadratic: false
+Delta: 0.5
+epsilon: 1.0
+beta: 0.6
+lambd: 0.4
+wC: 4.0
+Tempo_dt: 0.1
+Tempo_eps: 1.0e-6
+Tempo_chi_max: 16
+Tempo_memory: null
+Tempo_nomega: 256
+Tempo_ntau: 16
+Tempo_wmax_factor: 50.0
+Tempo_sweeps: 2
+xlims_calc:
+  - [0, 0.5]
+  - 4
+xlims_plot: null
