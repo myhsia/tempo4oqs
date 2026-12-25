@@ -87,7 +87,15 @@ the two-way refined archive (`knot_spacing=0.25`, `fit_tf=4`): `C 0.252%`,
 6.23%`.  Full production `dt=0.05`, `[0,32]` C vs HEOM is 0.642% (window
 errors 1.45/1.33/1.10/0.84% at `t<=2/4/8/16`), 44.0 min on one Yungu `douwj`
 core with 0.88 GB peak RSS.  `tools/cluster/run_*.sh` are the frozen-binary
-production scripts submitted with `hpc-job`.
+production scripts submitted with `hpc-job`; `run_long025_cols.sh` stages the
+bundle to node-local `/tmp` (NFS mmap SIGBUS protection) and writes persistent
+`colK.npz` files combined by `source/combine_columns.py`.
+
+B–F validation (`[0,8]`, `dt=0.025`, frozen binary, 4 cores each) gave C vs
+HEOM global `0.602 / 0.457 / 0.626 / 0.464 / 0.876%` for B–F; Richardson
+`0.05/0.025` gives `0.337 / 0.267 / 0.200 / 0.293 / 0.181%`; refined kernels
+on `[0,4]` (`knot_spacing=0.25`) differ from HEOM fits by `1.82 / 0.637 /
+2.83 / 1.95 / 1.82%`.
 
 ## Conventions and measured pitfalls
 

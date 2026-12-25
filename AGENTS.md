@@ -32,6 +32,7 @@ source/
   memkernel.py                # integrated-GQME B-spline kernel fit -> kernel_<method>.npz
   compare_kernels.py          # C/K comparison vs HEOM and optional MKCT kernel
   propagate_kernel.py         # march the GQME from a fitted kernel to long times
+  combine_columns.py          # combine per-column -column outputs into corrmat_tempo.npz
   check_tempo.py              # unit gates and reference-archive comparison
   config/A-base_line.yaml     # production spin-boson scenario (mkct4oqs convention)
   config/B-no_bias.yaml ... F-highT.yaml  # linear robustness scenarios (base: A-base_line)
@@ -143,8 +144,11 @@ the frozen verifier exercises `-nproc 2`).
 `tools/push-binaries.sh tempo` uploads the published linux-x64 bundle and
 configs to Yungu; production runs use `hpc-job` on the free `douwj` partition,
 from node-local scratch (`tools/cluster/run_*.sh`: `run_long.sh`,
-`run_fine.sh`, `run_mid4.sh`, `run_mid8.sh`, `run_long025.sh`,
-`run_bf_tf8.sh`).
+`run_fine.sh`, `run_mid4.sh`, `run_mid8.sh`, `run_long025_cols.sh`,
+`run_bf_tf8.sh`, `run_bf_tf8_dt05.sh`, `run_ef_tf8.sh`).  The column script
+stages the frozen bundle to node-local `/tmp` before running (NFS mmap can
+raise SIGBUS) and keeps persistent `colK.npz` files; `combine_columns.py`
+rebuilds `corrmat_tempo.npz` from them.
 
 ## Validation
 
@@ -177,6 +181,15 @@ Production on the Yungu `douwj` frozen binary (one core, 44.0 min wall,
   global relative Frobenius (max abs 3.27e-3; 0.116% `t<=2`, 0.251% `t<=4`,
   0.379% `t<=8`, 0.458% `t<=16`).  This is the kernel-to-long-time closure
   test; the synthetic kernel propagation gate is `<5e-3`.
+- Linear robustness scenarios B–F, `[0,8]` at `dt=0.025` (frozen binary,
+  RF=4 cores each): C vs HEOM global relative Frobenius `B 0.602%`,
+  `C 0.457%`, `D 0.626%`, `E 0.464%`, `F 0.876%`; Richardson `0.05/0.025`
+  archives give `B 0.337%`, `C 0.267%`, `D 0.200%`, `E 0.293%`,
+  `F 0.181%`.  Kernels fitted on `[0,4]` (`knot_spacing=0.25`) differ from
+  the HEOM-derived kernels by `B 1.82%`, `C 0.637%`, `D 2.83%`,
+  `E 1.95%`, `F 1.82%` (`[0,2]`, `knot_spacing=0.2`: 3.67 / 0.99 / 4.32 /
+  3.23 / 3.34%); raw `dt=0.025` kernels are 28–34% off, so refinement is
+  required for kernel extraction.
 All numerical claims carry the command and the measured value.
 
 Session check: `source/tools/session_check.sh`
