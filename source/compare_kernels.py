@@ -3,12 +3,12 @@
 
 Run from ``./source``::
 
-    python compare_kernels.py -prefix A_base_line \
-        -tempo output/data/A_base_line_refined/corrmat_tempo.npz \
+    python compare_kernels.py -prefix A-base_line \
+        -tempo output/data/A-base_line_refined/corrmat_tempo.npz \
         -ref-data ../../mkct4oqs/source/output/data \
         -mkct-kernel /tmp/kernel_mkct.npz \
         -dt-out 0.05 -fit-tf 2.0 -knot-spacing 0.2 \
-        -outdir output/data/A_base_line_refined
+        -outdir output/data/A-base_line_refined
 
 Writes fitted ``kernel_tempo.npz`` / ``kernel_heom.npz`` and a short JSON + text
 report with the global Frobenius errors.  If ``-mkct-kernel`` is present it is
@@ -60,7 +60,7 @@ def _save_kernel(path, t, K, Omega, K0, knots, coefs, residual):
 
 def main(argv = None):
     ap = argparse.ArgumentParser(description = "Compare TEMPO/HEOM/MKCT kernels.")
-    ap.add_argument("-prefix", type = str, default = "A_base_line")
+    ap.add_argument("-prefix", type = str, default = "A-base_line")
     ap.add_argument("-tempo", type = str, required = True,
                     help = "TEMPO corrmat archive")
     ap.add_argument("-ref-data", type = str,

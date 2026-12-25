@@ -5,10 +5,10 @@ Run from ``./source``::
 
     python memkernel.py -prefix A-base_line -method tempo
     python memkernel.py -prefix A-base_line -method heom \
-        -input ../../mkct4oqs/source/output/data/A_base_line/corrmat_heom.npz \
+        -input ../../mkct4oqs/source/output/data/A-base_line/corrmat_heom.npz \
         -dt-out 0.05 -knot-spacing 0.2
     python memkernel.py -prefix A-base_line -method bary \
-        -input ../../mkct4oqs/source/output/data/A_base_line/corrmat_bary.npz \
+        -input ../../mkct4oqs/source/output/data/A-base_line/corrmat_bary.npz \
         -dt-out 0.05
 
 It writes ``output/data/<prefix>/kernel_<method>.npz`` with the time axis

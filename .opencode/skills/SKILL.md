@@ -72,10 +72,15 @@ extrapolation (2 archives: `2 C_{dt/2}-C_dt`; 3 archives:
 resampled mkct4oqs `corrmat_heom/bary/pade` archive.
 `source/compare_kernels.py` fits both TEMPO and HEOM (and optionally a
 `kernel_mkct.npz` produced by the local-only `source/tools/mkct_kernel.py`)
-and writes `kernel_compare.{json,txt}`; on the refined `[0,2]` archive:
-`C_tempo vs HEOM 0.100%`, `K_tempo vs K_HEOM 3.96%`, `K_tempo vs K_MKCT
-5.21%`, `K_HEOM vs K_MKCT 3.55%`.  `tools/cluster/run_*.sh` are the
-frozen-binary production scripts submitted with `hpc-job` on Yungu `douwj`.
+and writes `kernel_compare.{json,txt}`.  Measured on `[0,2]` with the refined
+archive (`knot_spacing=0.2`): `C_tempo vs HEOM 0.100%`, `K_tempo vs K_HEOM
+3.96%`, `K_tempo vs K_MKCT 5.21%`, `K_HEOM vs K_MKCT 3.55%`.  On `[0,4]` with
+the two-way refined archive (`knot_spacing=0.25`, `fit_tf=4`): `C 0.252%`,
+`K_tempo vs K_HEOM 2.04%`, `K_tempo vs K_MKCT 6.01%`, `K_HEOM vs K_MKCT
+6.23%`.  Full production `dt=0.05`, `[0,32]` C vs HEOM is 0.642% (window
+errors 1.45/1.33/1.10/0.84% at `t<=2/4/8/16`), 44.0 min on one Yungu `douwj`
+core with 0.88 GB peak RSS.  `tools/cluster/run_*.sh` are the frozen-binary
+production scripts submitted with `hpc-job`.
 
 ## Conventions and measured pitfalls
 
@@ -88,7 +93,7 @@ frozen-binary production scripts submitted with `hpc-job` on Yungu `douwj`.
   `C(t)`: on `A-base_line` `[0,2]`, relative Frobenius error vs HEOM is
   1.45% at `dt=0.05` and 0.72% at `dt=0.025`; `2 C_{dt/2} - C_dt` cancels
   The simple centred-strip discretisation is **first order in `dt`** for
-  `C(t)`: on `A_base_line` `[0,2]`, relative Frobenius error vs HEOM is
+  `C(t)`: on `A-base_line` `[0,2]`, relative Frobenius error vs HEOM is
   1.45% / 0.720% / 0.346% at `dt=0.05/0.025/0.0125`; `2 C_{dt/2} - C_dt`
   gives 0.105% and the nested `(8 C_{dt/4}-6 C_{dt/2}+C_dt)/3` gives 0.100%.
   `dt` convergence is a required measurement; use `refine_tempo.py`.
@@ -120,18 +125,18 @@ frozen-binary production scripts submitted with `hpc-job` on Yungu `douwj`.
 # from source/ with tempo or mkct env active
 python check_tempo.py --unit
 python tempo.py -prefix T-smoke -outdir output/smoke
-python tempo.py -prefix A-base_line -tf 2 -outdir output/data/A_base_line
-python check_tempo.py --archive A_base_line --outdir output/data/A_base_line
+python tempo.py -prefix A-base_line -tf 2 -outdir output/data/A-base_line
+python check_tempo.py --archive A-base_line --outdir output/data/A-base_line
 python refine_tempo.py \
-  -coarse output/data/A_base_line/corrmat_tempo.npz \
-           output/data/A_base_line_025/corrmat_tempo.npz \
-           output/data/A_base_line_dt0125_tf2/corrmat_tempo.npz \
-  -outdir output/data/A_base_line_refined
+  -coarse output/data/A-base_line/corrmat_tempo.npz \
+           output/data/A-base_line_025/corrmat_tempo.npz \
+           output/data/A-base_line_dt0125_tf2/corrmat_tempo.npz \
+  -outdir output/data/A-base_line_refined
 python memkernel.py -prefix A-base_line -method tempo \
-  -input output/data/A_base_line_refined/corrmat_tempo.npz \
-  -outdir output/data/A_base_line_refined -knot-spacing 0.2
+  -input output/data/A-base_line_refined/corrmat_tempo.npz \
+  -outdir output/data/A-base_line_refined -knot-spacing 0.2
 python memkernel.py -prefix A-base_line -method heom \
-  -input ../../mkct4oqs/source/output/data/A_base_line/corrmat_heom.npz \
+  -input ../../mkct4oqs/source/output/data/A-base_line/corrmat_heom.npz \
   -dt-out 0.05 -tf 2
 ```
 

@@ -103,27 +103,27 @@ python tempo.py -prefix T-smoke -outdir output/smoke   # ~0.3 s smoke run
 python tempo.py -prefix A-base_line -tf 2 -outdir output/data/A-base_line
 python check_tempo.py --archive A-base_line        # vs mkct4oqs corrmat_heom
 python refine_tempo.py \
-  -coarse output/data/A_base_line/corrmat_tempo.npz \
-           output/data/A_base_line_025/corrmat_tempo.npz \
-           output/data/A_base_line_dt0125_tf2/corrmat_tempo.npz \
-  -outdir output/data/A_base_line_refined
+  -coarse output/data/A-base_line/corrmat_tempo.npz \
+           output/data/A-base_line_025/corrmat_tempo.npz \
+           output/data/A-base_line_dt0125_tf2/corrmat_tempo.npz \
+  -outdir output/data/A-base_line_refined
 python memkernel.py -prefix A-base_line -method tempo -knot-spacing 0.2
 python memkernel.py -prefix A-base_line -method tempo \
-  -input output/data/A_base_line_refined/corrmat_tempo.npz \
-  -outdir output/data/A_base_line_refined -knot-spacing 0.2
+  -input output/data/A-base_line_refined/corrmat_tempo.npz \
+  -outdir output/data/A-base_line_refined -knot-spacing 0.2
 # local-only: extract the mkct4oqs barycentric kernel and compare
-python tools/mkct_kernel.py -prefix A_base_line -mkct-root ../../mkct4oqs \
+python tools/mkct_kernel.py -prefix A-base_line -mkct-root ../../mkct4oqs \
   -out /tmp/kernel_mkct.npz -tf 2 -dt 0.05
-python compare_kernels.py -prefix A_base_line \
-  -tempo output/data/A_base_line_refined/corrmat_tempo.npz \
+python compare_kernels.py -prefix A-base_line \
+  -tempo output/data/A-base_line_refined/corrmat_tempo.npz \
   -mkct-kernel /tmp/kernel_mkct.npz \
-  -outdir output/data/A_base_line_refined
+  -outdir output/data/A-base_line_refined
 python memkernel.py -prefix A-base_line -method heom \
   -input ../../mkct4oqs/source/output/data/A-base_line/corrmat_heom.npz \
   -dt-out 0.05 -tf 2
 ```
 
-The production `A_base_line` window is `[0,32]` at `Tempo_dt=0.05` in the YAML;
+The production `A-base_line` window is `[0,32]` at `Tempo_dt=0.05` in the YAML;
 the driver accepts `-dt`, `-tf`, `-eps`, `-chi-max`, `-memory`, `-nomega`,
 `-ntau`, `-sweeps`, `-outdir`, `-config-dir`, `-version`.
 `tools/push-binaries.sh tempo` uploads the published linux-x64 bundle and
@@ -144,8 +144,20 @@ cluster: on `A_base_line` `[0,2]` the C error vs HEOM is 1.45% / 0.720% /
 refined fitted kernel differs from the HEOM-derived fitted kernel by 3.96%
 Frobenius and directly from the mkct4oqs barycentric kernel by 5.21%
 (residuals 2.9e-4 / 2.4e-4; the HEOM-derived fit itself differs from the
-barycentric kernel by 3.55%).  All numerical claims carry the command and the
-measured value.
+barycentric kernel by 3.55%).
+
+Production on the Yungu `douwj` frozen binary (one core, 44.0 min wall,
+0.88 GB peak RSS for the full four-column `dt=0.05` run):
+- `dt=0.05`, `[0,32]`, full history, `eps=1e-8`, `chi_max=32`: C vs HEOM
+  global relative Frobenius 0.642% (max abs 2.13e-2); window errors 1.453%
+  `t<=2`, 1.332% `t<=4`, 1.099% `t<=8`, 0.841% `t<=16`.
+- Richardson `0.05/0.025` archive on `[0,4]`: C vs HEOM 0.252%; fitted kernel
+  (`fit_tf=4`, `knot_spacing=0.25`) differs from the HEOM-derived fit by 2.04%
+  and from the mkct4oqs barycentric kernel by 6.01% (HEOM fit vs barycentric
+  6.23%).  Three-way refinement on `[0,2]` gave 0.100% C.
+- The `dt=0.025` `[0,8]` run (6.6 min) measured C vs HEOM 0.591% global
+  (0.719% `t<=2`, 0.678% `t<=4`); R1 `[0,8]` C error 0.338%.
+All numerical claims carry the command and the measured value.
 
 Session check: `source/tools/session_check.sh`
 

@@ -33,7 +33,7 @@ conda activate tempo            # or mkct locally
 cd source
 python check_tempo.py --unit
 python tempo.py -prefix T-smoke -outdir output/smoke
-python tempo.py -prefix A-base_line -tf 2 -outdir output/data/A_base_line
+python tempo.py -prefix A-base_line -tf 2 -outdir output/data/A-base_line
 python memkernel.py -prefix A-base_line -method tempo
 ```
 

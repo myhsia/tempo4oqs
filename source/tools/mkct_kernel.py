@@ -6,7 +6,7 @@ checkout where the sibling ``mkct4oqs`` repository and its production archives
 exist::
 
     python source/tools/mkct_kernel.py \
-        -prefix A_base_line \
+        -prefix A-base_line \
         -mkct-root ../../mkct4oqs \
         -out /tmp/kernel_mkct.npz \
         -tf 2.0 -dt 0.05
@@ -28,7 +28,7 @@ sys.pycache_prefix = os.path.abspath("./output/pycache")
 
 def main(argv = None):
     ap = argparse.ArgumentParser(description = "Extract mkct4oqs barycentric K.")
-    ap.add_argument("-prefix", type = str, default = "A_base_line")
+    ap.add_argument("-prefix", type = str, default = "A-base_line")
     ap.add_argument("-mkct-root", type = str, required = True)
     ap.add_argument("-out", type = str, required = True)
     ap.add_argument("-tf", type = float, default = 2.0)

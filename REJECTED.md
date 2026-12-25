@@ -7,7 +7,7 @@ and how to regenerate them.
 ## 1. Direct deconvolution of coarse TEMPO C(t) (rejected)
 
 Before the surviving B-spline fit of the integrated GQME, two pointwise
-extraction routes were tried on `A_base_line` qhm over `[0,2]`
+extraction routes were tried on `A-base_line` qhm over `[0,2]`
 (`corrmat_heom.npz` reference; `corrmat_tempo.npz` at `dt=0.05`).
 
 1. **Middle-point transfer-tensor inversion.**  Following the algebra
@@ -45,7 +45,7 @@ mkct4oqs barycentric kernel, and HEOM C within 3.5%.
 
 The centred strip discretisation of `eta_n` is kept because every unit gate
 and the single-oscillator exact comparison validate it, but it converges
-first order in `dt` for `C(t)` (measured `A_base_line` `[0,2]`: 1.45% at
+first order in `dt` for `C(t)` (measured `A-base_line` `[0,2]`: 1.45% at
 `dt=0.05`, 0.72% at `dt=0.025`, extrapolated 0.105%).  It is documented in
 `AGENTS.md` and `SKILL.md`; production runs must report the measured `dt`
 convergence and use Richardson extrapolation when kernel extraction demands

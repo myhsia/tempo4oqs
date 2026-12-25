@@ -13,9 +13,9 @@ check_tempo.py consume directly.
 Usage (from ``./source``)::
 
     python refine_tempo.py \
-        -coarse output/data/A_base_line_025/corrmat_tempo.npz \
-        -fine   output/data/A_base_line_dt0125_tf2/corrmat_tempo.npz \
-        -outdir output/data/A_base_line_refined
+        -coarse output/data/A-base_line_025/corrmat_tempo.npz \
+        -fine   output/data/A-base_line_dt0125_tf2/corrmat_tempo.npz \
+        -outdir output/data/A-base_line_refined
 """
 import argparse
 import os
@@ -36,14 +36,23 @@ def load(path, case = "qhm"):
         return f["t_" + case].copy(), f[case].copy()
 
 
-def richardson(paths, case = "qhm"):
+def richardson(paths, case = "qhm", tf = None):
     """Combine coarse-to-fine archives with equal dt ratios of two.
 
     Two archives use the first-order weights (2, -1); three use the nested
     weights (8, -6, 1)/3, which removes the leading dt and dt^2 terms for a
-    first-order scheme with a smooth remainder.
+    first-order scheme with a smooth remainder.  ``tf`` trims every archive
+    to a common (finite) final time first.
     """
-    arrays = [load(p, case = case) for p in paths]
+    arrays = []
+    for p in paths:
+        t, C = load(p, case = case)
+        if tf is not None:
+            mask = t <= float(tf) + 1e-9
+            if not np.any(mask):
+                raise ValueError(f"{p}: no samples at or before tf={tf}")
+            t, C = t[mask], C[mask]
+        arrays.append((t, C))
     n = len(arrays)
     if n == 2:
         weights = np.array([-1.0, 2.0])
@@ -70,8 +79,10 @@ def main(argv = None):
                     help = "archives from coarse to fine, e.g. dt=0.05, 0.025")
     ap.add_argument("-outdir", type = str, required = True)
     ap.add_argument("-case", type = str, default = "qhm")
+    ap.add_argument("-tf", type = float, default = None,
+                    help = "trim all archives to this common final time first")
     args = ap.parse_args(argv)
-    t, C = richardson(args.coarse, case = args.case)
+    t, C = richardson(args.coarse, case = args.case, tf = args.tf)
     ensure_dir(args.outdir)
     path = os.path.join(args.outdir, "corrmat_tempo.npz")
     save_group({args.case: (t, C)}, args.outdir, "corrmat_tempo.npz",
