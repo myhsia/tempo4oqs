@@ -44,7 +44,7 @@ def _interp_C(t_src, C_src, t_dst):
     return out
 
 
-def _fit(t, C, model, K0, Omega, knot_spacing = 0.2, fit_tf = None):
+def _fit(t, C, model, K0, Omega, knot_spacing = 0.25, fit_tf = None):
     return fit_kernel_from_corrmat(t, C, Omega, K0,
                                    knot_spacing = knot_spacing,
                                    t_eval = t, t_fit = fit_tf)
@@ -69,7 +69,7 @@ def main(argv = None):
                     help = "optional kernel_mkct.npz (t, K)")
     ap.add_argument("-dt-out", type = float, default = 0.05)
     ap.add_argument("-fit-tf", type = float, default = 2.0)
-    ap.add_argument("-knot-spacing", type = float, default = 0.2)
+    ap.add_argument("-knot-spacing", type = float, default = 0.25)
     ap.add_argument("-outdir", type = str, default = None)
     args = ap.parse_args(argv)
 

@@ -25,11 +25,14 @@ from scipy.interpolate import CubicSpline
 from scipy.integrate import solve_ivp
 from numpy.polynomial.legendre import leggauss
 
+from corrmat import basis_list
 from tempo_core.model import SpinBoson, basis_operators
 from tempo_core.influence import (alpha_values, omega_grid, eta_coefficients)
 from tempo_core.tempo import evolve
 from tempo_core.kernel import (kernel_initial, fit_kernel_from_corrmat,
-                               solve_gqme_kernel)
+                               solve_gqme_kernel, time_local_generator)
+from tempo_core.influence_mps import corrmat_stream
+from tempo_core.quadratic import QuadraticSpinBoson, single_mode_exact
 
 
 def report(name, ok, detail):
@@ -174,6 +177,54 @@ def test_kernel_synthetic():
     return ok
 
 
+def test_influence_mps():
+    m = SpinBoson(epsilon = 1.0, Delta = 0.5, beta = 0.6, lambd = 0.4, wC = 4.0)
+    dt, n = 0.1, 3
+    eta = eta_coefficients(dt, n, m.lambd, m.wC, m.beta, n_omega = 256,
+                           n_tau = 16)
+    rho0s = [phi.conj().T for phi in basis_operators(2)]
+    t_if, C_if, eng = corrmat_stream(m, dt, n, rho0s, eta = eta, eps = 1e-6,
+                                     chi_max = 16)
+    C_path = np.zeros_like(C_if)
+    for k, rho0 in enumerate(rho0s):
+        res = evolve(m, rho0, dt, n, eta = eta, memory = n, eps = 1e-6,
+                     chi_max = 16)
+        for j, psi in enumerate(basis_list):
+            C_path[:, j, k] = np.einsum("mn,tnm->t", psi, res.rho)
+    dev = float(np.max(np.abs(C_if - C_path)))
+    ok = report("influence MPS", dev < 1e-4,
+                f"IF_vs_path max={dev:.2e} "
+                f"max_bond={max(eng.bonds) if eng.bonds else 1}")
+    rng = np.random.default_rng(2)
+    L0 = rng.normal(size = (4, 4)) + 1j * rng.normal(size = (4, 4))
+    L0 *= 0.5 / np.linalg.norm(L0)
+    tg = np.arange(21) * 0.05
+    Cg = np.array([expm(L0 * x) for x in tg])
+    L, _, _, _ = time_local_generator(tg, Cg)
+    lerr = float(np.linalg.norm(L - L0) / np.linalg.norm(L0))
+    ok &= report("TCL synthetic", lerr < 1e-5, f"L_rel={lerr:.2e}")
+    return ok
+
+
+def test_quadratic_reference():
+    m = QuadraticSpinBoson(epsilon = 2.0, Delta = 1.0, beta = 0.5,
+                           lambd = 0.5, wC = 4.0)
+    # a2 is nonzero for the reference model; check the zero-coupling limit
+    # of the exact single-mode helper against the free system propagator.
+    m0 = QuadraticSpinBoson(epsilon = 2.0, Delta = 1.0, beta = 0.5,
+                            lambd = 0.0, wC = 4.0)
+    m0.a0 = m0.a1 = m0.a2 = 0.0
+    rho0 = np.array([[1, 0], [0, 0]], dtype = complex)
+    ts = np.array([0.0, 0.2, 0.4])
+    out = single_mode_exact(m0, 2.0, ts, [rho0], nmax = 12)
+    U = expm(-1j * m0.H_S * 0.2)
+    ref = [rho0, U @ rho0 @ U.conj().T,
+           U @ U @ rho0 @ (U @ U).conj().T]
+    err = max(float(np.max(np.abs(out[i, 0] - ref[i]))) for i in range(3))
+    return report("quadratic single-mode ref", err < 1e-10,
+                  f"free_limit_err={err:.2e}")
+
+
 def test_mps_compression():
     from tempo_core.mps import compress
     rng = np.random.default_rng(0)
@@ -201,6 +252,8 @@ def unit_tests():
     ok &= test_model_and_bath()
     ok &= test_free_evolution()
     ok &= test_mps_compression()
+    ok &= test_influence_mps()
+    ok &= test_quadratic_reference()
     ok &= test_kernel_synthetic()
     ok &= test_single_mode()
     print("check: unit " + ("passed" if ok else "FAILED"))

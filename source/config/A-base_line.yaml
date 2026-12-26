@@ -6,6 +6,8 @@ epsilon: 2.0
 beta: 0.5
 lambd: 0.5
 wC: 4.0
+theta_B: 1.33
+wB: 1.0
 # TEMPO settings
 Tempo_dt: 0.05
 Tempo_eps: 1.0e-8

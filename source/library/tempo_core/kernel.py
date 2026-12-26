@@ -51,7 +51,7 @@ def make_knots(tf, knot_spacing):
     return np.concatenate([[0.0] * 4, interior, [tf] * 4])
 
 
-def fit_kernel_from_corrmat(t, C, Omega, K0, knot_spacing = 0.2,
+def fit_kernel_from_corrmat(t, C, Omega, K0, knot_spacing = 0.25,
                             n_quad = 4, t_fit = None, t_eval = None):
     """Fit K(t) to sampled C(t) using the integrated GQME.
 
@@ -160,7 +160,7 @@ def evaluate_kernel(knots, coefs, t_eval, tf = None):
     return K
 
 
-def kernel_from_corrmat(t, C, Omega, K0, knot_spacing = 0.2, **kwargs):
+def kernel_from_corrmat(t, C, Omega, K0, knot_spacing = 0.25, **kwargs):
     """Backward-compatible wrapper returning K on the input time grid."""
     t_eval = np.asarray(t, dtype = float)
     _, K, _, _, residual = fit_kernel_from_corrmat(
@@ -209,3 +209,35 @@ def solve_gqme_kernel(knots, coefs, Omega, tf, h = 0.01, t_eval = None):
         C[step + 1] = np.linalg.solve(lhs, rhs)
         Cmat[step + 1] = C[step + 1]
     return t, C
+
+
+def time_local_generator(t, C, rcond = 1e-10):
+    """Return L(t)=dC/dt C^{-1} with a guarded pseudoinverse.
+
+    Returns ``(L, sv_min, condition, n_singular)``.  A point whose smallest
+    singular value ratio is below ``rcond`` is flagged; its inverse omits the
+    small singular directions (the reconstruction residual is reported by the
+    caller).
+    """
+    from scipy.interpolate import CubicSpline
+    t = np.asarray(t, dtype = float)
+    C = np.asarray(C, dtype = np.complex128)
+    spl = CubicSpline(t, C, axis = 0)
+    dC = spl(t, 1)
+    nt, D, _ = C.shape
+    L = np.zeros_like(C)
+    sv_min = np.zeros(nt)
+    cond = np.zeros(nt)
+    n_singular = 0
+    for n in range(nt):
+        U, s, Vh = np.linalg.svd(C[n])
+        smin = float(s[-1])
+        smax = float(s[0]) if s.size else 0.0
+        sv_min[n] = smin
+        cond[n] = (smax / smin) if smin > 0 else np.inf
+        keep = s > rcond * smax
+        if not np.all(keep):
+            n_singular += 1
+        inv = (Vh[keep].conj().T / s[keep]) @ U[:, keep].conj().T
+        L[n] = dC[n] @ inv
+    return L, sv_min, cond, n_singular

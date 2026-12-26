@@ -64,7 +64,7 @@ def build_model(params):
 
 
 def extract(prefix, method = "tempo", input_path = None, dt_out = None, tf = None,
-            outdir = None, knot_spacing = 0.2, fit_tf = None):
+            outdir = None, knot_spacing = 0.25, fit_tf = None):
     params = load_config(prefix)
     model = build_model(params)
     if input_path is None:
@@ -120,7 +120,7 @@ def main(argv = None):
     ap.add_argument("-tf", type = float, default = None)
     ap.add_argument("-fit-tf", type = float, default = None,
                     help = "fit the kernel only up to this time")
-    ap.add_argument("-knot-spacing", type = float, default = 0.2)
+    ap.add_argument("-knot-spacing", type = float, default = 0.25)
     ap.add_argument("-outdir", type = str, default = None)
     args = ap.parse_args(argv)
     extract(args.prefix, method = args.method, input_path = args.input,

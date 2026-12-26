@@ -31,6 +31,9 @@ source/
   refine_tempo.py             # Richardson combination of dt, dt/2 (dt/4) archives
   memkernel.py                # integrated-GQME B-spline kernel fit -> kernel_<method>.npz
   compare_kernels.py          # C/K comparison vs HEOM and optional MKCT kernel
+  pt_tempo.py                 # PT-TEMPO: one influence MPS, contract all columns
+  tcl_generator.py            # extract L_TCL(t)=dC/dt C^{-1} from a corrmat archive
+  kernel_scan.py              # fit-window x knot-spacing kernel scan (JSON/MD)
   propagate_kernel.py         # march the GQME from a fitted kernel to long times
   combine_columns.py          # combine per-column -column outputs into corrmat_tempo.npz
   check_tempo.py              # unit gates and reference-archive comparison
@@ -47,7 +50,9 @@ source/
     influence.py              # alpha(t), QUAPI eta_n, influence factor tables
     mps.py                    # complex MPS, SVD compression, contraction
     tempo.py                  # TEMPO path-MPS recursion (finite memory optional)
-    kernel.py                 # K(0), integrated-GQME spline least-squares fit
+    influence_mps.py          # influence-functional MPS (PT-TEMPO contraction)
+    quadratic.py              # QSBM quadratic model + exact single-mode reference
+    kernel.py                 # K(0), integrated-GQME spline least-squares fit, TCL
   tools/session_check.sh|py   # repository session check (declared below)
   tools/mkct_kernel.py        # local-only helper: mkct4oqs barycentric kernel -> npz
 tools/                        # build/fetch/push binaries, verify_binary.py
@@ -98,7 +103,29 @@ the cluster, never committed.  `REJECTED.md` records rejected constructions.
   was rejected; see `REJECTED.md`.
 - `memkernel.py -method heom|bary|pade -input PATH -dt-out 0.05` resamples a
   stored mkct4oqs archive onto the TEMPO grid and runs the identical fit; no
-  mkct4oqs import is needed at runtime.
+  mkct4oqs import is needed at runtime.  The fit is sensitive to the knot
+  spacing: on refined `A_base_line` (`fit_tf=4`) `h=0.1` overfits the TEMPO
+  time-step error (K rel vs HEOM fit 14.0%, propagated C 1.17%), while
+  `h=0.25` gives 2.04% K and 0.488% propagated C; `fit_tf=8, h=0.25` gives
+  2.09% K and 0.264% propagated C.  Defaults are now `knot_spacing=0.25`;
+  `kernel_scan.py -prop-tf T` records both the kernel and propagated-C scores.
+- `pt_tempo.py` builds the influence-functional MPS once (full history only;
+  finite-memory windows stay with the path-MPS engine because summing old path
+  variables needs the system propagator) and contracts all four basis columns.
+  It reproduces the path-MPS gate to `1.5e-6` on the small unit setup and to
+  `3.0e-5` max abs on `A_base_line` `[0,2]` in 1.31 s vs 7.3 s for the four
+  path-MPS columns.  `-save-process` writes `influence_mps_tempo.npz`.
+- `tcl_generator.py` extracts `L_TCL(t)=dC/dt C^{-1}` with a guarded SVD
+  pseudoinverse, recording `sv_min`/`condition`/`singular`; the synthetic
+  constant-generator gate is `3.1e-7` relative.  On refined `A_base_line`
+  `[0,4]` it has no singular points (max condition 6.64) and reconstruction
+  `1.2e-15`; its spline boundary derivative gives `L_TCL(0)` 2.52% from
+  `Omega` (a boundary-derivative artefact, not an algebra error).
+- `quadratic.py` implements the `G-linear_quad` QSBM conventions
+  (`theta_B`, `wB`, `a0/a1/a2`, `V=|1><1|`) and an exact single-mode
+  reference whose zero-coupling limit is gated at `2.2e-16`.  The scalable
+  TEMPO influence functional for `a2 != 0` remains open: the quadratic source
+  gives a Gaussian-bath functional determinant rather than pairwise factors.
 
 ## Workflows
 
@@ -106,6 +133,14 @@ the cluster, never committed.  `REJECTED.md` records rejected constructions.
 # from source/ with the tempo (or mkct) environment active
 python check_tempo.py --unit                       # ~10 s analytic/synthetic gates
 python tempo.py -prefix T-smoke -outdir output/smoke   # ~0.3 s smoke run
+python pt_tempo.py -prefix T-smoke -outdir output/smoke_pt -save-process
+python tcl_generator.py -prefix A_base_line \
+  -input output/data/A_base_line_refined_full/corrmat_tempo.npz \
+  -outdir output/data/A_base_line_refined_full
+python kernel_scan.py -prefix A_base_line \
+  -tempo output/data/A_base_line_refined_full/corrmat_tempo.npz \
+  -fit-tfs 2 4 8 -knots 0.15 0.2 0.25 0.33 0.5 -prop-tf 32 \
+  -outdir output/data/A_base_line_refined_full
 python tempo.py -prefix A-base_line -tf 2 -outdir output/data/A-base_line
 python check_tempo.py --archive A-base_line        # vs mkct4oqs corrmat_heom
 python refine_tempo.py \
@@ -157,8 +192,10 @@ launch a PyInstaller binary as its worker.
 Unit gates run in CI on every source/config change:
 `alpha(0)` vs mpmath quadrature (`1.4e-13`), `Omega` (0 dev), free evolution
 (`9e-15`), MPS compression (`4.5e-15`), synthetic exponential-kernel fit
-(`K_rel 8.9e-6`), and exact single-oscillator dynamics (first-order dt
-convergence, `6.6e-3 -> 3.2e-3` for `dt=0.1 -> 0.05`).
+(`K_rel 8.9e-6`), exact single-oscillator dynamics (first-order dt
+convergence, `6.6e-3 -> 3.2e-3` for `dt=0.1 -> 0.05`), influence-MPS vs
+path-MPS (`1.5e-6`), synthetic TCL (`3.1e-7`), quadratic single-mode free limit
+(`2.2e-16`) and synthetic kernel propagation (`5.1e-4`).
 Reference gates need the local mkct4oqs archives and are run locally or on the
 cluster: on `A-base_line` `[0,2]` the C error vs HEOM is 1.45% / 0.720% /
 0.346% at `dt=0.05/0.025/0.0125`, Richardson-refined C is 0.100%, and the

@@ -74,6 +74,19 @@ extrapolation (2 archives: `2 C_{dt/2}-C_dt`; 3 archives:
 `(8 C_{dt/4}-6 C_{dt/2}+C_dt)/3`).
 `source/memkernel.py` fits `kernel_<method>.npz` from that archive or from a
 resampled mkct4oqs `corrmat_heom/bary/pade` archive.
+`source/pt_tempo.py` / `tempo_core/influence_mps.py` build the
+influence-functional MPS once (no system propagator, full history only) and
+contract all four basis columns; it matches the path-MPS engine to `1.5e-6` in
+the unit gate and runs `A_base_line` `[0,2]` in 1.31 s vs 7.3 s.
+`source/tcl_generator.py` extracts `L_TCL(t)=dC/dt C^{-1}` (synthetic gate
+`3.1e-7`; refined `A_base_line` `[0,4]` condition max 6.64, no singular
+points, reconstruction `1.2e-15`).  `source/kernel_scan.py` scans fit window x
+knot spacing and optionally propagates; measured on refined `A_base_line`:
+`h=0.1` overfits (14% K), `fit_tf=4,h=0.25` 2.04% K / 0.488% propagated C,
+`fit_tf=8,h=0.25` 2.09% K / 0.264% propagated C; defaults are `h=0.25`.
+`source/library/tempo_core/quadratic.py` supplies the QSBM quadratic model
+conventions and an exact single-mode reference (free limit gate `2.2e-16`);
+its scalable TEMPO influence functional for `a2 != 0` is still open.
 `source/propagate_kernel.py` marches the GQME from a fitted kernel with the
 trapezoidal solver in `tempo_core.kernel.solve_gqme_kernel`; the refined `[0,4]`
 TEMPO kernel propagated to `[0,32]` (`step=0.02`) matches HEOM C to 0.488%

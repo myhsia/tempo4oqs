@@ -50,3 +50,16 @@ first order in `dt` for `C(t)` (measured `A-base_line` `[0,2]`: 1.45% at
 `AGENTS.md` and `SKILL.md`; production runs must report the measured `dt`
 convergence and use Richardson extrapolation when kernel extraction demands
 it, rather than assuming second-order behaviour.
+
+
+## 3. Overfine kernel B-spline knots fit TEMPO time-step noise (quantified)
+
+`kernel_scan.py` on refined `A_base_line` (`fit_tf=4`) measured the fitted
+kernel vs the HEOM-derived fit and the propagated C error:
+`h=0.1`: 14.0% K, 1.17% C; `h=0.15`: 6.24%, 0.521%; `h=0.2`: 3.10%,
+0.508%; `h=0.25`: 2.04%, 0.488%; `h=0.33`: 1.47%, 0.701%; `h=0.5`: 1.19%,
+1.604%.  The very fine knot grids overfit the O(dt) TEMPO discretisation
+noise in C (the K-vs-HEOM number keeps falling while the propagated C gets
+worse); the very coarse ones underfit the kernel tail.  `h=0.25` is the
+measured compromise, and `fit_tf=8,h=0.25` improves the full `[0,32]`
+propagated C to 0.264%.  Regenerate with `source/kernel_scan.py -prop-tf`.
