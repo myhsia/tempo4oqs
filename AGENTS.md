@@ -190,7 +190,7 @@ configs to Yungu; production runs use `hpc-job` on the free `douwj` partition,
 from node-local scratch (`tools/cluster/run_*.sh`: `run_long.sh`,
 `run_fine.sh`, `run_mid4.sh`, `run_mid8.sh`, `run_long025_cols.sh`,
 `run_bf_tf8.sh`, `run_bf_tf8_dt05.sh`, `run_ef_tf8.sh`,
-`run_production_dt05.sh`, `run_production_dt025.sh`).
+`run_production_dt05.sh`, `run_production_dt025.sh`, `run_production_A.sh`).
 
 Production data workflow (A-F; `G-linear_quad` excluded until the quadratic
 TEMPO influence functional exists): cluster columns are combined with
@@ -237,11 +237,18 @@ Production on the Yungu `douwj` frozen binary (one core, 44.0 min wall,
 - The `dt=0.025` `[0,8]` run (6.6 min) measured C vs HEOM 0.591% global
   (0.719% `t<=2`, 0.678% `t<=4`); R1 `[0,8]` C error 0.338%.
 - Full `dt=0.025` `[0,32]` (4-column staged runner, 4 cores, 44.0 min wall,
-  6.68 GB peak RSS): C vs HEOM global 0.398% (max abs 1.05e-2).  R1
-  `0.05/0.025` full `[0,32]`: global 0.316% (max abs 4.08e-3), window errors
-  0.105% `t<=2`, 0.252% `t<=4`, 0.338% `t<=8`, 0.302% `t<=16`, 0.289%
-  `t<=24`; fitted kernel (`fit_tf=4`, `knot_spacing=0.25`) vs HEOM fit 2.04%
-  (`fit_tf=8`: 2.09%).
+  6.68 GB peak RSS): C vs HEOM global 0.398% (max abs 1.05e-2) with the old
+  fixed-512 omega grid; with the adaptive omega grid and analytic strip Fourier
+  the final A-F production table below supersedes it.
+- Final A-F production data (adaptive omega, R1 `dt=0.05/0.025`, full config
+  windows, frozen binary, canonical `source/output/data/<scenario>/`):
+  C vs HEOM global relative Frobenius = `A 0.263%`, `B 0.287%`,
+  `C 0.344%`, `D 0.156%`, `E 0.495%`, `F 0.166%`; fitted kernel
+  (`fit_tf=8`, `knot_spacing=0.25`) vs HEOM fit = `A 2.087%`, `B 1.867%`,
+  `C 0.643%`, `D 2.889%`, `E 2.024%`, `F 1.830%`; vs mkct4oqs barycentric
+  kernel = `6.028 / 5.442 / 13.836 / 3.462 / 7.165 / 3.429%`.  Cluster wall
+  times: `dt=0.05` B-F 25.9 min on 20 cores (12.4 GB); `dt=0.025` B-F
+  96.6 min on 20 cores (18.4 GB); A both grids 41.5 min on 8 cores.
 - Marching the GQME from the TEMPO kernel fitted on refined `[0,4]`
   (`propagate_kernel.py -tf 32 -step 0.02`) reproduces HEOM C(t) to 0.488%
   global relative Frobenius (max abs 3.27e-3; 0.116% `t<=2`, 0.251% `t<=4`,

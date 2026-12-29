@@ -10,7 +10,7 @@ export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
 pids=()
 for spec in B-no_bias:32 C-fast_bath:48 D-slow_bath:32 E-lowT:48 F-highT:16; do
   name="${spec%%:*}"; tf="${spec##*:}"
-  out="$HOME/oqs-data/tempo/production/${name}/dt025/columns"
+  out="$HOME/oqs-data/tempo/production_v2/${name}/dt025/columns"
   mkdir -p "$out"
   (
     childpids=()

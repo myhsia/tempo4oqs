@@ -84,6 +84,9 @@ points, reconstruction `1.2e-15`).  `source/kernel_scan.py` scans fit window x
 knot spacing and optionally propagates; measured on refined `A_base_line`:
 `h=0.1` overfits (14% K), `fit_tf=4,h=0.25` 2.04% K / 0.488% propagated C,
 `fit_tf=8,h=0.25` 2.09% K / 0.264% propagated C; defaults are `h=0.25`.
+Final A-F production R1 `C` vs HEOM: `A 0.263%`, `B 0.287%`, `C 0.344%`,
+`D 0.156%`, `E 0.495%`, `F 0.166%`; `K_tempo` vs `K_HEOM` (`fit_tf=8`,
+`h=0.25`): `2.087 / 1.867 / 0.643 / 2.889 / 2.024 / 1.830%`.
 `source/library/tempo_core/quadratic.py` supplies the QSBM quadratic model
 conventions and an exact single-mode reference (free limit gate `2.2e-16`);
 its scalable TEMPO influence functional for `a2 != 0` is still open.
