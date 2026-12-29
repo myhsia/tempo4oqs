@@ -121,6 +121,10 @@ on `[0,4]` (`knot_spacing=0.25`) differ from HEOM fits by `1.82 / 0.637 /
   `A-base_line`: `|eta_n| = 7.7e-5` at `n=40`, `3.4e-5` at `n=60` for
   `dt=0.05`), so cutoff convergence is slow and must be measured (`mem=10`
   moved `C` by 2.1e-2 and `mem=20` by 3.6e-3 on `[0,2]` against full history).
+- The strip Fourier integrals are analytic; `Tempo_nomega: null` picks the
+  adaptive node count from `6*wmax_factor*wC*Tmax/pi` (composite GL panels).
+  A fixed 512-node grid aliases the long-distance `eta_n` tail into ~1e-4
+  spurious values (true tail ~1e-7); the `eta tail` unit gate catches it.
 - The simple centred-strip discretisation is **first order in `dt`** for
   `C(t)`: on `A-base_line` `[0,2]`, relative Frobenius error vs HEOM is
   1.45% at `dt=0.05` and 0.72% at `dt=0.025`; `2 C_{dt/2} - C_dt` cancels

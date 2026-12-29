@@ -27,7 +27,8 @@ from numpy.polynomial.legendre import leggauss
 
 from corrmat import basis_list
 from tempo_core.model import SpinBoson, basis_operators
-from tempo_core.influence import (alpha_values, omega_grid, eta_coefficients)
+from tempo_core.influence import (alpha_values, omega_grid, eta_coefficients,
+                                  _strip_fourier, bath_correlation_kernel)
 from tempo_core.tempo import evolve
 from tempo_core.kernel import (kernel_initial, fit_kernel_from_corrmat,
                                solve_gqme_kernel, time_local_generator)
@@ -225,6 +226,22 @@ def test_quadratic_reference():
                   f"free_limit_err={err:.2e}")
 
 
+def test_eta_tail():
+    # The analytic strip Fourier transform plus the adaptive omega node count
+    # must reproduce a 65536-node reference at a large time separation (the
+    # old fixed 512 nodes aliased the oscillatory tail into ~1e-4).
+    lam, wC, beta, dt, n = 0.5, 4.0, 0.5, 0.05, 300
+    eta = eta_coefficients(dt, n, lam, wC, beta)
+    om, w = omega_grid(lam, wC, beta, wmax_factor = 50.0, n_nodes = 65536)
+    f = bath_correlation_kernel(lam, wC, beta, om, w)
+    jw = lam / wC * om * np.exp(-om / wC) * w
+    C, S = _strip_fourier(dt, n, om)
+    ref = np.sum(f * C) - 1j * np.sum(jw * S)
+    err = float(abs(eta[n] - ref))
+    return report("eta tail", err < 1e-8,
+                  f"abs_err={err:.2e} eta={eta[n]:.4e}")
+
+
 def test_mps_compression():
     from tempo_core.mps import compress
     rng = np.random.default_rng(0)
@@ -252,6 +269,7 @@ def unit_tests():
     ok &= test_model_and_bath()
     ok &= test_free_evolution()
     ok &= test_mps_compression()
+    ok &= test_eta_tail()
     ok &= test_influence_mps()
     ok &= test_quadratic_reference()
     ok &= test_kernel_synthetic()

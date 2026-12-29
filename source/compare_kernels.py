@@ -81,21 +81,26 @@ def main(argv = None):
     t_t, C_t = load_archive(args.tempo)
     ref_path = os.path.join(args.ref_data, args.prefix, "corrmat_heom.npz")
     t_r, C_r = load_archive(ref_path)
-    tf = min(float(t_t[-1]), float(t_r[-1]), float(args.fit_tf))
-    # common coarse grid at dt_out
+    tf_full = min(float(t_t[-1]), float(t_r[-1]))
+    tf = min(tf_full, float(args.fit_tf))
+    # C error is scored over the full common window; the kernel fit uses fit_tf
+    mask_full = t_t <= tf_full + 1e-12
+    t_cw = t_t[mask_full]
+    C_cw = C_t[mask_full]
+    C_ref_full = _interp_C(t_r, C_r, t_cw)
+    dC = np.linalg.norm(C_cw - C_ref_full) / np.linalg.norm(C_ref_full)
+    maxC = float(np.max(np.abs(C_cw - C_ref_full)))
+    # common coarse grid at dt_out for the kernel fit
     t_k, Ck = resample(t_t, C_t, args.dt_out, tf = tf)
     _, Crk = resample(t_r, C_r, args.dt_out, tf = tf)
-    C_ref = _interp_C(t_r, C_r, t_k)
 
     om, wt = omega_grid(model.lambd, model.wC, model.beta, n_nodes = 1024)
     a0 = alpha_values([0.0], model.lambd, model.wC, model.beta, om, wt)[0]
     Omega = model.system_liouvillian()
     K0 = kernel_initial(model, a0)
 
-    dC = np.linalg.norm(Ck - C_ref) / np.linalg.norm(C_ref)
-    maxC = float(np.max(np.abs(Ck - C_ref)))
     print(f"[compare] {args.prefix} C vs HEOM: rel_F={dC*100:.3f}% "
-          f"max_abs={maxC:.3e} window=[0,{tf:g}]", flush = True)
+          f"max_abs={maxC:.3e} window=[0,{tf_full:g}]", flush = True)
 
     _, Kt, kt, ct, rest = _fit(t_k, Ck, model, K0, Omega,
                                args.knot_spacing, tf)
@@ -111,7 +116,8 @@ def main(argv = None):
 
     report = {
         "prefix": args.prefix,
-        "window": [0.0, tf],
+        "window": [0.0, tf_full],
+        "fit_window": [0.0, tf],
         "dt_out": args.dt_out,
         "knot_spacing": args.knot_spacing,
         "C_tempo_vs_heom_rel_F": float(dC),

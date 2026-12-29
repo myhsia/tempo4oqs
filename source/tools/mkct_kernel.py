@@ -36,16 +36,18 @@ def main(argv = None):
     args = ap.parse_args(argv)
     root = os.path.abspath(args.mkct_root)
     sys.path.insert(0, os.path.join(root, "source", "library"))
-    from fsutils import load_moments, moments_filename
+    from fsutils import load_moments, moments_filename, load_config
     from mkct_pade.mkct_solver import MKCT_solver
     from mkct_rational.baryfit import fraction_from_moments
     from mkct_rational.engine import KernelConvolution
-    with open(os.path.join(root, "source", "config",
-                           args.prefix + ".yaml")) as f:
-        params = yaml.safe_load(f)
+    params = load_config(os.path.join(root, "source", "config",
+                                      args.prefix + ".yaml"))
     data = os.path.join(root, "source", "output", "data", args.prefix)
     moments = load_moments(os.path.join(
         data, moments_filename("block_sp", "matrix")))["qhm"]
+    nmax = params.get("Bary_nmax")
+    if nmax is not None:
+        moments = moments[:int(nmax)]
     scale = params["scale"]
     degree = params.get("Bary_degree", 14)
     frac = fraction_from_moments(moments, rescale = scale,

@@ -36,7 +36,7 @@ from fsutils import (load_config, parse_xlims, resolve_configs,
 from paths import is_frozen, version_string
 from corrmat import BASIS, basis_list
 from tempo_core.model import SpinBoson
-from tempo_core.influence import eta_coefficients
+from tempo_core.influence import eta_coefficients, default_omega_nodes
 from tempo_core.tempo import evolve
 
 
@@ -78,7 +78,8 @@ def _resolve_settings(params, dt = None, tf = None, eps = None,
         if memory is not None:
             memory = int(memory)
     if n_omega is None:
-        n_omega = int(_get(params, "Tempo_nomega", 512))
+        value = params.get("Tempo_nomega", None)
+        n_omega = None if value is None else int(value)
     if n_tau is None:
         n_tau = int(_get(params, "Tempo_ntau", 24))
     if wmax_factor is None:
@@ -95,6 +96,8 @@ def _resolve_settings(params, dt = None, tf = None, eps = None,
         raise ValueError(
             f"tf={tf} is not an integer multiple of dt={dt}; use matching values")
     memory_eff = n_steps if memory is None else min(int(memory), n_steps)
+    if n_omega is None:
+        n_omega = default_omega_nodes(dt, memory_eff, model.wC, wmax_factor)
     return dict(model = model, dt = dt, tf = tf, n_steps = n_steps,
                 eps = eps, chi_max = chi_max, memory = memory,
                 memory_eff = memory_eff, n_omega = n_omega, n_tau = n_tau,

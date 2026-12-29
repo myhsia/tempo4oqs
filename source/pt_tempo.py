@@ -28,7 +28,7 @@ from fsutils import load_config, parse_xlims, resolve_configs, save_group, ensur
 from paths import version_string
 from corrmat import BASIS, basis_list
 from tempo import RUNLIST, CASE, build_model, _get
-from tempo_core.influence import eta_coefficients
+from tempo_core.influence import eta_coefficients, default_omega_nodes
 from tempo_core.influence_mps import corrmat_stream
 
 
@@ -46,7 +46,8 @@ def run_prefix(name, params, outdir = None, dt = None, tf = None, eps = None,
     if chi_max is None:
         chi_max = params.get("Tempo_chi_max", 32)
     if n_omega is None:
-        n_omega = int(_get(params, "Tempo_nomega", 512))
+        value = params.get("Tempo_nomega", None)
+        n_omega = None if value is None else int(value)
     if n_tau is None:
         n_tau = int(_get(params, "Tempo_ntau", 24))
     if wmax_factor is None:
@@ -56,6 +57,8 @@ def run_prefix(name, params, outdir = None, dt = None, tf = None, eps = None,
     n_steps = int(round(tf / dt))
     if n_steps <= 0 or abs(n_steps * dt - tf) > 1e-9 * max(1.0, abs(tf)):
         raise ValueError(f"tf={tf} is not a positive multiple of dt={dt}")
+    if n_omega is None:
+        n_omega = default_omega_nodes(dt, n_steps, model.wC, wmax_factor)
     t0 = time.perf_counter()
     eta = eta_coefficients(dt, n_steps, model.lambd, model.wC, model.beta,
                            wmax_factor = wmax_factor, n_omega = n_omega,

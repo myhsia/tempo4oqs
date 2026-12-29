@@ -55,8 +55,10 @@ source/
     kernel.py                 # K(0), integrated-GQME spline least-squares fit, TCL
   tools/session_check.sh|py   # repository session check (declared below)
   tools/mkct_kernel.py        # local-only helper: mkct4oqs barycentric kernel -> npz
-tools/                        # build/fetch/push binaries, verify_binary.py
-  cluster/                  # production job scripts (run_long/fine/mid4/mid8/long025/bf_tf8/ef_tf8)
+tools/                        # build/fetch/push binaries, verify_binary.py,
+                              # release-data.sh, fetch-data.sh
+  cluster/                  # production job scripts (run_long/fine/mid4/mid8,
+                            # long025_cols, bf_tf8, ef_tf8, production_dt05/025)
 .github/                      # CI, frozen binaries, tempo-env composite action
 ```
 
@@ -90,6 +92,13 @@ the cluster, never committed.  `REJECTED.md` records rejected constructions.
   function beyond that many steps and sums out the oldest site (QUAPI-style
   sliding window).  Test cutoff convergence — the Ohmic algebraic tail decays
   slowly (`|eta_n| ~ 1e-4` at 3.5 time units).
+- The strip Fourier integrals are analytic and `Tempo_nomega: null` selects
+  the phase-resolving node count `default_omega_nodes` (composite 64-node
+  Gauss-Legendre panels).  A fixed 512-node grid aliased the oscillatory
+  `eta_n` tail for long windows into spurious ~1e-4 values instead of the true
+  ~1e-7 (the `eta tail` unit gate is now 1.6e-10 abs at n=300); always keep
+  enough omega nodes for `Tmax = memory*dt` (default grows as
+  `6*wmax_factor*wC*Tmax/pi`, e.g. 36 736 nodes for C at dt=0.05, tf=48).
 - `Tempo_eps` is the relative SVD threshold and `Tempo_chi_max` the bond
   dimension cap; `eps=1e-8, chi_max=32` matched the converged `eps=1e-12`
   single-mode result to the printed precision (unit gate).  `svd_truncate`
@@ -180,7 +189,19 @@ the frozen verifier exercises `-nproc 2`).
 configs to Yungu; production runs use `hpc-job` on the free `douwj` partition,
 from node-local scratch (`tools/cluster/run_*.sh`: `run_long.sh`,
 `run_fine.sh`, `run_mid4.sh`, `run_mid8.sh`, `run_long025_cols.sh`,
-`run_bf_tf8.sh`, `run_bf_tf8_dt05.sh`, `run_ef_tf8.sh`).  The column script
+`run_bf_tf8.sh`, `run_bf_tf8_dt05.sh`, `run_ef_tf8.sh`,
+`run_production_dt05.sh`, `run_production_dt025.sh`).
+
+Production data workflow (A-F; `G-linear_quad` excluded until the quadratic
+TEMPO influence functional exists): cluster columns are combined with
+`combine_columns.py`, refined `dt=0.05/0.025` with `refine_tempo.py`, and the
+canonical `source/output/data/<scenario>/` holds `corrmat_tempo.npz`,
+`kernel_tempo.npz`, `kernel_compare.{json,txt}`, `kernel_scan.{json,md}` and
+`tcl_tempo.npz`.  `tools/release-data.sh --plan|--pack|--release` packs the six
+scenario zips + `SHA256SUMS` into a public `data-YYYYMMDD` release;
+`tools/fetch-data.sh` downloads/verifies the newest `data-*` release into
+`source/output/data/`.  Publishing a data release happens only on explicit
+request.  The column script
 stages the frozen bundle to node-local `/tmp` before running (NFS mmap hit
 SIGBUS after 39 min on a direct run) and keeps persistent `colK.npz` files;
 `combine_columns.py` rebuilds `corrmat_tempo.npz` from them.  `-nproc` uses

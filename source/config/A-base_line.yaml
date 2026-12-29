@@ -13,7 +13,7 @@ Tempo_dt: 0.05
 Tempo_eps: 1.0e-8
 Tempo_chi_max: 32
 Tempo_memory: null          # null = full history; integer = max distance in steps
-Tempo_nomega: 512
+Tempo_nomega: null
 Tempo_ntau: 24
 Tempo_wmax_factor: 50.0
 Tempo_sweeps: 2

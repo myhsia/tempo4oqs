@@ -28,17 +28,27 @@ def _coth(x):
 
 
 def omega_grid(lambd, wC, beta, wmax_factor = 50.0, n_nodes = 512):
-    """Gauss-Legendre nodes and weights for the positive frequency integral.
+    """Quadrature nodes and weights for the positive frequency integral.
 
-    The integrand decays like exp(-w/wC) and is smooth above w=0.  The node
-    count is a convergence knob; the solver logs the value used and the
-    regression tests compare against high-precision mpmath values.
+    Large node counts use composite Gauss-Legendre panels (64 nodes each),
+    because a single high-order ``leggauss`` call solves a dense eigenvalue
+    problem and becomes prohibitively slow above a few thousand nodes.
     """
-    wmax = wmax_factor * wC
-    x, w = leggauss(n_nodes)
-    omega = 0.5 * wmax * (x + 1.0)
-    weights = 0.5 * wmax * w
-    return omega, weights
+    wmax = float(wmax_factor) * float(wC)
+    if n_nodes <= 512:
+        x, w = leggauss(int(n_nodes))
+        return 0.5 * wmax * (x + 1.0), 0.5 * wmax * w
+    n_panel = int(np.ceil(int(n_nodes) / 64.0))
+    x0, w0 = leggauss(64)
+    edges = np.linspace(0.0, wmax, n_panel + 1)
+    omegas = []
+    weights = []
+    for j in range(n_panel):
+        a, b = edges[j], edges[j + 1]
+        h = 0.5 * (b - a)
+        omegas.append(a + h * (x0 + 1.0))
+        weights.append(h * w0)
+    return np.concatenate(omegas), np.concatenate(weights)
 
 
 def bath_correlation_kernel(lambd, wC, beta, omega, weights):
@@ -71,57 +81,80 @@ def alpha_values(t, lambd, wC, beta, omega = None, weights = None):
 def _strip_fourier(dt, n, omega, n_tau = 24):
     """Fourier integrals C_n(omega), S_n(omega) over the strip overlap.
 
-    Returns ``I_n(omega) = int w_n(tau) exp(i omega tau) dtau`` so that
-    ``eta_n = (1/pi) int J [coth C_n - i S_n] dw`` is computed as
-    ``Re sum f_omega * I_n`` with f_omega = J/pi * coth and adding the
-    imaginary part from the analytic Im alpha through the same integral?
-    The caller integrates cos and sin separately.
+    The triangular strip weight is integrated analytically; ``n_tau`` is kept
+    for API compatibility but unused.
     """
-    # Gauss-Legendre on each linear-weight segment.
-    x, w = leggauss(n_tau)
-    x = 0.5 * (x + 1.0)
-    w = 0.5 * w
-
-    def seg(a, b, increasing):
-        tau = a + (b - a) * x
-        if increasing:
-            wt = tau - a
-        else:
-            wt = b - tau
-        # integral over tau of wt * exp(i w tau)
-        phase = np.outer(omega, tau)          # (Nw, n_tau)
-        coeff = w * (b - a) * wt             # (n_tau,)
-        C = np.cos(phase) @ coeff
-        S = np.sin(phase) @ coeff
-        return C, S
-
+    om = np.asarray(omega, dtype = np.float64)
+    x = om * dt
+    ix = 1j * x
+    ex = np.exp(ix)
+    F0 = np.empty_like(ix, dtype = np.complex128)
+    F1 = np.empty_like(ix, dtype = np.complex128)
+    small = np.abs(x) < 1e-2
+    if np.any(small):
+        xs = x[small]
+        p = np.ones_like(xs, dtype = np.complex128)
+        f0 = np.zeros_like(xs, dtype = np.complex128)
+        f1 = np.zeros_like(xs, dtype = np.complex128)
+        fac0 = (1.0, 2.0, 6.0, 24.0, 120.0)
+        fac1 = (2.0, 6.0, 24.0, 120.0, 720.0)
+        for k in range(5):
+            f0 += p / fac0[k]
+            f1 += p / fac1[k]
+            p = p * (1j * xs)
+        F0[small] = f0
+        F1[small] = f1
+    large = ~small
+    if np.any(large):
+        xl = x[large]
+        ixl = ix[large]
+        exl = ex[large]
+        em1 = np.expm1(ixl)
+        F0[large] = em1 / ixl
+        F1[large] = (em1 - ixl * exl) / (xl * xl)
     if n == 0:
-        # eta_0 = int_0^dt (dt - tau) alpha(tau) dtau
-        return seg(0.0, dt, increasing = False)
-    # two triangles: [(n-1)dt, n dt] increasing, [n dt, (n+1)dt] decreasing
-    a0, mid, b0 = (n - 1) * dt, n * dt, (n + 1) * dt
-    C1, S1 = seg(a0, mid, increasing = True)
-    C2, S2 = seg(mid, b0, increasing = False)
-    return C1 + C2, S1 + S2
+        J = dt * dt * (F0 - F1)
+    else:
+        a = (n - 1) * dt
+        phase = np.exp(1j * a * om)
+        J = dt * dt * phase * (F1 + ex * (F0 - F1))
+    return J.real, J.imag
+
+
+def default_omega_nodes(dt, memory, wC, wmax_factor = 50.0):
+    """Quadrature node count resolving the largest oscillation phase.
+
+    The analytic strip Fourier transform oscillates as exp(i omega T) with
+    T ~ (memory+1) dt over [0, wmax_factor*wC]; six nodes per radian of the
+    largest phase at the centre of a Gauss-Legendre rule is a conservative
+    resolution (measured against 65536-node references).
+    """
+    tmax = (int(memory) + 1) * float(dt)
+    n = int(np.ceil(6.0 * float(wmax_factor) * float(wC) * tmax / np.pi))
+    n = max(512, n)
+    return ((n + 63) // 64) * 64
 
 
 def eta_coefficients(dt, memory, lambd, wC, beta,
-                     wmax_factor = 50.0, n_omega = 512, n_tau = 24):
+                     wmax_factor = 50.0, n_omega = None, n_tau = 24):
     """Compute the QUAPI coefficients ``eta[0..memory]`` (complex).
 
     ``memory`` is the largest time separation retained; for n > memory the
     influence factor is the identity, so no coefficient is computed.
+    ``n_omega=None`` selects the phase-resolving node count
+    ``default_omega_nodes``; an explicit value is still accepted for tests.
     """
     memory = int(max(0, memory))
+    if n_omega is None:
+        n_omega = default_omega_nodes(dt, memory, wC, wmax_factor)
     omega, w = omega_grid(lambd, wC, beta,
                           wmax_factor = wmax_factor, n_nodes = n_omega)
     f = bath_correlation_kernel(lambd, wC, beta, omega, w)
     j_over_pi = lambd / wC * omega * np.exp(-omega / wC)
-    # The imaginary part uses J/pi only (no coth), weights included.
     jw = j_over_pi * w
     eta = np.zeros(memory + 1, dtype = np.complex128)
     for n in range(memory + 1):
-        C, S = _strip_fourier(dt, n, omega, n_tau = n_tau)
+        C, S = _strip_fourier(dt, n, omega)
         eta[n] = np.sum(f * C) - 1j * np.sum(jw * S)
     return eta
 
