@@ -293,7 +293,16 @@ Production on the Yungu `douwj` frozen binary (one core, 44.0 min wall,
   `E 1.95%`, `F 1.82%` (`[0,2]`, `knot_spacing=0.2`: 3.67 / 0.99 / 4.32 /
   3.23 / 3.34%); raw `dt=0.025` kernels are 28–34% off, so refinement is
   required for kernel extraction.
-All numerical claims carry the command and the measured value.
+Quartic Hartree-decoupled TEMPO production (`qah*`/`cah*`, R1
+`dt=0.05/0.025`, full windows) against the exact MKCT reference:
+`qah*` vs `qah` = A 27.05%, B 14.77%, C 35.16%, D 22.58%, E 27.67%,
+F 40.44%; `cah*` vs `cah` = A 42.14%, B 19.04%, C 49.39%, D 37.32%,
+E 62.34%, F 42.73%.  Against the MKCT Gaussian-decoupling series:
+`qah*` vs `qah*` = 29.84 / 16.75 / 42.75 / 25.80 / 20.73 / 45.17%;
+`cah*` vs `cah*` = 47.00 / 22.01 / 53.79 / 40.81 / 66.70 / 48.45%.
+The differences are the non-Gaussian content omitted by the Gaussian closure;
+the quartic single-mode unit gate matches exact quartic dynamics at `1.14e-2`
+at `t=1`.  All numerical claims carry the command and the measured value.
 
 Session check: `source/tools/session_check.sh`
 
