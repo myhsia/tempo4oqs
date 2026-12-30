@@ -43,7 +43,8 @@ def main(argv = None):
     dC = spl(t, 1)
     L, smin, cond, singular = time_local_generator(t, C, rcond = args.rcond)
     ensure_dir(args.outdir)
-    prefix_tag = "" if args.case == "qhm" else args.case + "_"
+    tag = args.case.replace("*", "star")
+    prefix_tag = "" if args.case == "qhm" else tag + "_"
     path = os.path.join(args.outdir, "tcl_" + prefix_tag + args.method + ".npz")
     np.savez_compressed(path, t = t, L = L, dC = dC,
                         sv_min = smin, condition = cond,

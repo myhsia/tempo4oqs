@@ -30,7 +30,7 @@ from scipy.interpolate import CubicSpline
 
 from fsutils import load_config, ensure_dir, parse_xlims
 from tempo_core.model import SpinBoson
-from tempo_core.influence import alpha_values, omega_grid
+from tempo_core.influence import alpha_values, omega_grid, bath_alpha0
 from tempo_core.kernel import (kernel_initial, fit_kernel_from_corrmat)
 
 
@@ -55,15 +55,21 @@ def load_archive(path, case = "qhm"):
 
 
 def build_model(params, case = "qhm"):
-    if case not in ("qhm", "chm"):
+    if case not in ("qhm", "chm", "qah*", "cah*"):
         raise NotImplementedError(f"kernel case {case!r} not implemented")
+    classical = case in ("chm", "cah*")
+    anharmon = 0.0
+    if case in ("qah*", "cah*"):
+        anharmon = (float(params.get("anharmon", 0.4)) *
+                    np.sqrt(7.0 / 6.0))
     return SpinBoson(epsilon = float(params["epsilon"]),
                      Delta = float(params["Delta"]),
                      beta = float(params["beta"]),
                      lambd = float(params["lambd"]),
                      wC = float(params["wC"]),
                      quadratic = bool(params.get("quadratic", False)),
-                     classical = (case == "chm"))
+                     classical = classical,
+                     anharmon = anharmon)
 
 
 def extract(prefix, method = "tempo", input_path = None, dt_out = None, tf = None,
@@ -84,13 +90,7 @@ def extract(prefix, method = "tempo", input_path = None, dt_out = None, tf = Non
         t, C = t[mask], C[mask]
     if fit_tf is None and method in ("heom", "bary", "pade"):
         fit_tf = float(parse_xlims(params["xlims_calc"], reorder = True)[0][1])
-    if case == "chm":
-        alpha0 = 2.0 * model.lambd / model.beta
-    else:
-        omega, weights = omega_grid(model.lambd, model.wC, model.beta,
-                                    n_nodes = 1024)
-        alpha0 = alpha_values([0.0], model.lambd, model.wC, model.beta,
-                              omega, weights)[0]
+    alpha0 = bath_alpha0(model, model.lambd, model.wC, model.beta)
     Omega = model.system_liouvillian()
     K0 = kernel_initial(model, alpha0)
     t_eval, K, knots, coefs, residual = fit_kernel_from_corrmat(
@@ -99,7 +99,8 @@ def extract(prefix, method = "tempo", input_path = None, dt_out = None, tf = Non
     directory = outdir if outdir is not None else \
         "./output/data/" + prefix
     ensure_dir(directory)
-    prefix_tag = "" if case == "qhm" else case + "_"
+    tag = case.replace("*", "star")
+    prefix_tag = "" if case == "qhm" else tag + "_"
     path = os.path.join(directory, "kernel_" + prefix_tag + method + ".npz")
     np.savez_compressed(path, t = t_eval, K = K, Omega = Omega, K0 = K0,
                         knots = knots, coefs = coefs,
@@ -120,7 +121,7 @@ def main(argv = None):
     ap.add_argument("-prefix", type = str, default = "A-base_line")
     ap.add_argument("-config-dir", type = str, default = None)
     ap.add_argument("-case", type = str, default = "qhm",
-                    choices = ("qhm", "chm"))
+                    choices = ("qhm", "chm", "qah*", "cah*"))
     ap.add_argument("-method", type = str, default = "tempo",
                     choices = ("tempo", "heom", "bary", "pade"))
     ap.add_argument("-input", type = str, default = None,

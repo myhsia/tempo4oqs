@@ -94,6 +94,14 @@ Classical harmonic bath (`chm`) is implemented via
 classical response term `i dv_new v_-old R_n` (measured exact single-mode QCLE
 gate `6.9e-3` max at dt=0.05; stored mkct4oqs `chm` bary within 1–2% on
 [0,1]).  Select it with `tempo.py -case chm`; `qah`/`cah` are still absent.
+Quartic Gaussian-decoupled TEMPO (`qah*`, `cah*`) uses the first-order
+Hartree closure of the companion mkct4oqs branch: `kappa=1+3a^2<q^2>_bare`,
+`Omega=omega sqrt(kappa)`, implemented in `influence.quartic_coefficients`;
+`a=0` gates to harmonic at `8.7e-19`, and the exact single-mode quantum
+quartic reference in `anharmonic.py` matches to `1.14e-2` at `t=1`.  Exact
+`qah`/`cah` remain the companion mkct4oqs reference series for the AH vs AH*
+overlay; TEMPO does not generate them.  `-case 'qah*'` / `'cah*'` (quote the
+asterisk in the shell) writes the starred keys into `corrmat_tempo.npz`.
 `source/library/tempo_core/quadratic.py` supplies the QSBM quadratic model
 conventions and an exact single-mode reference (free limit gate `2.2e-16`);
 its scalable TEMPO influence functional for `a2 != 0` is still open.

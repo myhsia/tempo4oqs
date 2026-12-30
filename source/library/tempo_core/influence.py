@@ -186,9 +186,100 @@ def classical_coefficients(dt, memory, lambd, wC, beta,
     return eta, response
 
 
+def _hartree_quartic(omega, beta, anharmon, classical):
+    """First-order Hartree (Gaussian) closure of the quartic bath.
+
+    Returns the effective frequency ``Omega`` and prefactors for the two-point
+    correlation of ``H_eff = omega/2 (p^2 + kappa q^2)`` with
+    ``kappa = 1 + 3 a^2 <q^2>_bare`` (the same closure as the companion
+    mkct4oqs Gaussian-decoupling branch).  For ``anharmon = 0`` it reduces to
+    the identity.
+    """
+    om = np.asarray(omega, dtype = np.float64)
+    a2 = float(anharmon) ** 2
+    if a2 == 0.0:
+        kappa = np.ones_like(om)
+        return om, kappa
+    if classical:
+        v0 = 1.0 / (beta * om)
+    else:
+        v0 = 0.5 / np.tanh(0.5 * beta * om)
+    kappa = 1.0 + 3.0 * a2 * v0
+    return om * np.sqrt(kappa), kappa
+
+
+def quartic_coefficients(dt, memory, lambd, wC, beta, anharmon,
+                         classical = False, wmax_factor = 50.0,
+                         n_omega = None):
+    """Discrete bath coefficients of the Hartree-renormalised quartic bath.
+
+    Quantum returns the complex ``eta_n``; classical returns the pair
+    ``(eta_c, response)``.  With ``anharmon = 0`` both reduce to
+    :func:`eta_coefficients` and :func:`classical_coefficients`.
+    """
+    memory = int(max(0, memory))
+    if n_omega is None:
+        n_omega = 2 * default_omega_nodes(dt, memory, wC, wmax_factor)
+    omega, w = omega_grid(lambd, wC, beta, wmax_factor = wmax_factor,
+                          n_nodes = n_omega)
+    Omega, kappa = _hartree_quartic(omega, beta, anharmon, classical)
+    sqrtkappa = np.sqrt(kappa)
+    base = w * (lambd / wC) * omega * np.exp(-omega / wC)
+    if classical:
+        gC = base * 2.0 / (beta * omega * kappa)
+        gR = base * 2.0 / sqrtkappa
+        eta = np.zeros(memory + 1, dtype = np.float64)
+        response = np.zeros(memory + 1, dtype = np.float64)
+        for n in range(memory + 1):
+            C, S = _strip_fourier(dt, n, Omega)
+            eta[n] = np.sum(gC * C)
+            response[n] = np.sum(gR * S)
+        return eta, response
+    coth = 1.0 / np.tanh(0.5 * beta * Omega)
+    f = base * coth / sqrtkappa
+    jw = base / sqrtkappa
+    eta = np.zeros(memory + 1, dtype = np.complex128)
+    for n in range(memory + 1):
+        C, S = _strip_fourier(dt, n, Omega)
+        eta[n] = np.sum(f * C) - 1j * np.sum(jw * S)
+    return eta
+
+
+def quartic_alpha0(lambd, wC, beta, anharmon, classical = False,
+                   wmax_factor = 50.0, n_omega = 4096):
+    """Instantaneous bath variance for the Hartree-renormalised quartic bath."""
+    omega, w = omega_grid(lambd, wC, beta, wmax_factor = wmax_factor,
+                          n_nodes = n_omega)
+    Omega, kappa = _hartree_quartic(omega, beta, anharmon, classical)
+    sqrtkappa = np.sqrt(kappa)
+    base = w * (lambd / wC) * omega * np.exp(-omega / wC)
+    if classical:
+        return float(np.sum(base * 2.0 / (beta * omega * kappa)))
+    coth = 1.0 / np.tanh(0.5 * beta * Omega)
+    return float(np.sum(base * coth / sqrtkappa))
+
+
+def bath_alpha0(model, lambd, wC, beta, wmax_factor = 50.0):
+    """Instantaneous bath variance alpha(0) for any supported bath case."""
+    if getattr(model, "anharmon", 0.0) != 0.0:
+        return quartic_alpha0(lambd, wC, beta, model.anharmon,
+                              classical = getattr(model, "classical", False),
+                              wmax_factor = wmax_factor)
+    if getattr(model, "classical", False):
+        return 2.0 * lambd / beta
+    omega, weights = omega_grid(lambd, wC, beta, n_nodes = 4096)
+    return float(alpha_values([0.0], lambd, wC, beta, omega,
+                              weights)[0].real)
+
+
 def bath_coefficients(model, dt, memory, lambd, wC, beta,
                       wmax_factor = 50.0, n_omega = None):
-    """Dispatch the discrete bath coefficients (quantum or classical)."""
+    """Dispatch the discrete bath coefficients (quantum/classical/quartic)."""
+    if getattr(model, "anharmon", 0.0) != 0.0:
+        return quartic_coefficients(
+            dt, memory, lambd, wC, beta, model.anharmon,
+            classical = getattr(model, "classical", False),
+            wmax_factor = wmax_factor, n_omega = n_omega)
     if getattr(model, "classical", False):
         return classical_coefficients(dt, memory, lambd, wC, beta,
                                       wmax_factor = wmax_factor,

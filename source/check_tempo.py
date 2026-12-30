@@ -34,6 +34,9 @@ from tempo_core.kernel import (kernel_initial, fit_kernel_from_corrmat,
                                solve_gqme_kernel, time_local_generator)
 from tempo_core.influence_mps import corrmat_stream
 from tempo_core.quadratic import QuadraticSpinBoson, single_mode_exact
+from tempo_core.anharmonic import (single_mode_quartic,
+                                   single_mode_quartic_eta)
+from tempo_core.influence import quartic_coefficients, classical_coefficients
 
 
 def report(name, ok, detail):
@@ -207,6 +210,40 @@ def test_influence_mps():
     return ok
 
 
+def test_quartic_closure():
+    lam, wC, beta, dt, n = 0.5, 4.0, 0.5, 0.05, 10
+    q = quartic_coefficients(dt, n, lam, wC, beta, 0.0, n_omega = 512)
+    h = eta_coefficients(dt, n, lam, wC, beta, n_omega = 512)
+    dq = float(np.max(np.abs(q - h)))
+    qc = quartic_coefficients(dt, n, lam, wC, beta, 0.0, classical = True,
+                              n_omega = 512)
+    hc = classical_coefficients(dt, n, lam, wC, beta, n_omega = 512)
+    dcl = max(float(np.max(np.abs(qc[0] - hc[0]))),
+              float(np.max(np.abs(qc[1] - hc[1]))))
+    ok = report("quartic closure a=0", dq < 1e-13 and dcl < 1e-13,
+                f"quant={dq:.2e} class={dcl:.2e}")
+    # exact single-mode quantum quartic against the Gaussian-decoupled TEMPO
+    eps, Delta, beta, omega0, c = 2.0, 1.0, 0.5, 2.0, 0.7
+    a = 0.4 * np.sqrt(7.0 / 6.0)
+    m = SpinBoson(epsilon = eps, Delta = Delta, beta = beta, lambd = 0.0,
+                  wC = 4.0)
+    B = basis_operators(2)
+    rho0s = [phi.conj().T for phi in B]
+    dt, N = 0.05, 20
+    ts = np.arange(N + 1) * dt
+    ex = single_mode_quartic(m, omega0, c, a, ts, rho0s, nmax = 24)
+    eta = single_mode_quartic_eta(dt, N, omega0, beta, c, a)
+    errs = []
+    n1 = int(round(1.0 / dt))
+    for k, rho0 in enumerate(rho0s):
+        res = evolve(m, rho0, dt, N, eta = eta, memory = N, eps = 1e-10,
+                     chi_max = 64)
+        errs.append(float(np.max(np.abs(res.rho[n1] - ex[n1, k]))))
+    err = max(errs)
+    return report("quartic single-mode", err < 2e-2,
+                  f"max={err:.2e} at t=1")
+
+
 def test_quadratic_reference():
     m = QuadraticSpinBoson(epsilon = 2.0, Delta = 1.0, beta = 0.5,
                            lambd = 0.5, wC = 4.0)
@@ -369,6 +406,7 @@ def unit_tests():
     ok &= test_eta_tail()
     ok &= test_influence_mps()
     ok &= test_classical_bath()
+    ok &= test_quartic_closure()
     ok &= test_quadratic_reference()
     ok &= test_kernel_synthetic()
     ok &= test_single_mode()

@@ -143,6 +143,19 @@ the cluster, never committed.  `REJECTED.md` records rejected constructions.
   `chm` barycentric archive (1–2% on `[0,1]`).  `qah`/`cah` remain
   unimplemented; `tempo.py -case` selects the case and `Tempo_cases` defaults
   to `[qhm, chm]` for the A-F configs.
+- Quartic Hartree-decoupled TEMPO (`qah*`, `cah*`) is implemented in
+  `influence.quartic_coefficients`: the same first-order Hartree closure as the
+  companion mkct4oqs Gaussian-decoupling branch, `kappa = 1 + 3 a^2 <q^2>_bare`,
+  effective frequency `Omega = omega sqrt(kappa)`, with `anharmon = a' = 0.4`
+  and `a = sqrt(7/6) a'` in the A-F configs.  The unit gates give exact
+  `a=0` equivalence to `eta_coefficients`/`classical_coefficients` (`8.7e-19`)
+  and an exact single-mode quantum quartic reference comparison (max `1.14e-2`
+  at `t=1`, from `anharmonic.py`).  `qah`/`cah` (exact non-Gaussian) are the
+  companion mkct4oqs reference series used for the AH vs AH* plots, not
+  produced by TEMPO.  The data release includes the `qah*`/`cah*` kernel and
+  TCL archives with `star` in the filename.
+- `anharmonic.py` supplies the exact single-mode quantum quartic reference
+  (`single_mode_quartic`, `single_mode_quartic_eta`).
 - `quadratic.py` implements the `G-linear_quad` QSBM conventions
   (`theta_B`, `wB`, `a0/a1/a2`, `V=|1><1|`) and an exact single-mode
   reference whose zero-coupling limit is gated at `2.2e-16`.  The scalable
