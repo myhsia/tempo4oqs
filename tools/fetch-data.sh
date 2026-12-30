@@ -28,7 +28,7 @@ fi
 if [ -z "$dest" ]; then
   if [ -d "$root/source" ]; then dest="$root/source/output"; else dest="$root/plot/output"; fi
 fi
-if [ -r "$HOME/.config/opencode/proxy" ]; then
+if [ -r "$HOME/.config/opencode/proxy" ] && [ -z "${NO_PROXY_API:-}" ]; then
   proxy="$(cat "$HOME/.config/opencode/proxy")"
   export https_proxy="$proxy" http_proxy="$proxy"
 fi
