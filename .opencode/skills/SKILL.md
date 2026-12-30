@@ -99,9 +99,12 @@ Classical harmonic bath (`chm`) is implemented via
 classical response term `i dv_new v_-old R_n` (measured exact single-mode QCLE
 gate `6.9e-3` max at dt=0.05; stored mkct4oqs `chm` bary within 1–2% on
 [0,1]).  Select it with `tempo.py -case chm`; `qah`/`cah` are still absent.
-Quartic Gaussian-decoupled TEMPO (`qah*`, `cah*`) uses the first-order
-Hartree closure of the companion mkct4oqs branch: `kappa=1+3a^2<q^2>_bare`,
-`Omega=omega sqrt(kappa)`, implemented in `influence.quartic_coefficients`;
+Quartic Gaussian-decoupled TEMPO (`qah*`, `cah*`) uses its own first-order
+Hartree closure (`kappa=1+3a^2<q^2>_bare`, `Omega=omega sqrt(kappa)`,
+effective harmonic mode with its own thermal two-point function), implemented
+in `influence.quartic_coefficients`; this is a different frame from the
+companion mkct4oqs starred closure and the keys are kept for compatibility,
+not equivalence;
 `a=0` gates to harmonic at `8.7e-19`, and the exact single-mode quantum
 quartic reference in `anharmonic.py` matches to `1.14e-2` at `t=1`.  Exact
 `qah`/`cah` remain the companion mkct4oqs reference series for the AH vs AH*
@@ -110,6 +113,9 @@ asterisk in the shell) writes the starred keys into `corrmat_tempo.npz`.
 `source/compare_quartic.py` reports `qah*`/`cah*` against the MKCT exact and
 starred archives (short-window A-base_line measured 1.94%/3.95% for qah*/qah
 and qah*/qah*; 1.88%/4.05% for cah*/cah and cah*/cah*).
+`AUDIT.md` records the clean-output correctness audit (CHM convergence,
+MKCT bary/pade reconstruction spread, QAH/CAH reconstruction limitation, and
+the distinct TEMPO closure frame).
 `source/tools/merge_exact_reference.py -all -mkct-root ../../mkct4oqs`
 adds the exact MKCT `qah`/`cah` reference keys to each `corrmat_tempo.npz`
 and records the `exact_reference` provenance, so the archive mirrors the MKCT

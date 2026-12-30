@@ -146,10 +146,16 @@ the cluster, never committed.  `REJECTED.md` records rejected constructions.
   unimplemented; `tempo.py -case` selects the case and `Tempo_cases` defaults
   to `[qhm, chm]` for the A-F configs.
 - Quartic Hartree-decoupled TEMPO (`qah*`, `cah*`) is implemented in
-  `influence.quartic_coefficients`: the same first-order Hartree closure as the
-  companion mkct4oqs Gaussian-decoupling branch, `kappa = 1 + 3 a^2 <q^2>_bare`,
-  effective frequency `Omega = omega sqrt(kappa)`, with `anharmon = a' = 0.4`
-  and `a = sqrt(7/6) a'` in the A-F configs.  The unit gates give exact
+  `influence.quartic_coefficients`: a first-order Hartree closure of our own,
+  `kappa = 1 + 3 a^2 <q^2>_bare`, effective frequency
+  `Omega = omega sqrt(kappa)` with the effective-mode thermal two-point
+  function, with `anharmon = a' = 0.4` and `a = sqrt(7/6) a'` in the A-F
+  configs.  This is a **different frame** from the companion mkct4oqs starred
+  closure (whose family-weighted linearised Liouvillian is not this effective
+  harmonic mode); the archive keys `qah*`/`cah*` are kept unchanged for both
+  frames, but the two starred closures are not equivalent and neither is an
+  exact quartic method.  The exact quartic reference is `qah`/`cah` from
+  mkct4oqs.  The unit gates give exact
   `a=0` equivalence to `eta_coefficients`/`classical_coefficients` (`8.7e-19`)
   and an exact single-mode quantum quartic reference comparison (max `1.14e-2`
   at `t=1`, from `anharmonic.py`).  `qah`/`cah` (exact non-Gaussian) are the
@@ -163,6 +169,19 @@ the cluster, never committed.  `REJECTED.md` records rejected constructions.
   reference whose zero-coupling limit is gated at `2.2e-16`.  The scalable
   TEMPO influence functional for `a2 != 0` remains open: the quadratic source
   gives a Gaussian-bath functional determinant rather than pairwise factors.
+
+## Correctness audit
+
+`AUDIT.md` records the clean-output audit (2026-12-31): TEMPO QHM agrees with
+HEOM to 0.156-0.502%; TEMPO CHM converges with dt to about 1.2% from MKCT
+bary while MKCT bary vs pade CHM is 1.3-6.5% and MKCT bary vs HEOM QHM is
+0.4-1.1%, so the CHM residual is attributed to MKCT bary reconstruction.
+MKCT `check_y` 38/38, `check_anharm` 14/14 and `check_bary` 14/14 pass; its
+`qah`/`cah` moment engine is validated, but bary vs pade QAH/CAH correlation
+archives differ by 6-34%/1-16% and bary degree/Pade order scans are unstable
+at 24 moments, so the MKCT quartic correlation archives are reconstruction
+limited, not converged.  TEMPO `qah*`/`cah*` remain a distinct diagnostic
+closure (keys retained, not equivalent to the MKCT starred closure).
 
 ## Workflows
 
@@ -218,7 +237,8 @@ configs to Yungu; production runs use `hpc-job` on the free `douwj` partition,
 from node-local scratch (`tools/cluster/run_*.sh`: `run_long.sh`,
 `run_fine.sh`, `run_mid4.sh`, `run_mid8.sh`, `run_long025_cols.sh`,
 `run_bf_tf8.sh`, `run_bf_tf8_dt05.sh`, `run_ef_tf8.sh`,
-`run_production_dt05.sh`, `run_production_dt025.sh`, `run_production_A.sh`).
+`run_production_dt05.sh`, `run_production_dt025.sh`, `run_production_A.sh`,
+`run_clean_*`, `run_audit_chm_dt0125.sh`).
 
 Production data workflow (A-F; `G-linear_quad` excluded until the quadratic
 TEMPO influence functional exists): cluster columns are combined with
