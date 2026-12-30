@@ -45,6 +45,7 @@ class SpinBoson:
     lambd: float
     wC: float
     quadratic: bool = False
+    classical: bool = False
 
     def __post_init__(self):
         model = "QSBM" if self.quadratic else "LSBM"

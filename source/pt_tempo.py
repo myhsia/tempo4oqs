@@ -24,19 +24,20 @@ sys.pycache_prefix = os.path.abspath("./output/pycache")
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 "library"))
 
-from fsutils import load_config, parse_xlims, resolve_configs, save_group, ensure_dir
+from fsutils import (load_config, parse_xlims, resolve_configs, save_group,
+                     load_group, ensure_dir)
 from paths import version_string
 from corrmat import BASIS, basis_list
-from tempo import RUNLIST, CASE, build_model, _get
-from tempo_core.influence import eta_coefficients, default_omega_nodes
+from tempo import RUNLIST, build_model, _get
+from tempo_core.influence import bath_coefficients, default_omega_nodes
 from tempo_core.influence_mps import corrmat_stream
 
 
 def run_prefix(name, params, outdir = None, dt = None, tf = None, eps = None,
                chi_max = None, n_omega = None, n_tau = None,
                wmax_factor = None, compress_sweeps = None,
-               save_process = False, progress = False):
-    model = build_model(params)
+               save_process = False, progress = False, case = "qhm"):
+    model = build_model(params, case)
     if dt is None:
         dt = float(_get(params, "Tempo_dt", 0.05))
     if tf is None:
@@ -60,10 +61,10 @@ def run_prefix(name, params, outdir = None, dt = None, tf = None, eps = None,
     if n_omega is None:
         n_omega = default_omega_nodes(dt, n_steps, model.wC, wmax_factor)
     t0 = time.perf_counter()
-    eta = eta_coefficients(dt, n_steps, model.lambd, model.wC, model.beta,
-                           wmax_factor = wmax_factor, n_omega = n_omega,
-                           n_tau = n_tau)
-    print(f"[pt-tempo] {name}: dt={dt} n_steps={n_steps} tf={tf} "
+    eta = bath_coefficients(model, dt, n_steps, model.lambd, model.wC,
+                            model.beta, wmax_factor = wmax_factor,
+                            n_omega = n_omega)
+    print(f"[pt-tempo] {name} {case}: dt={dt} n_steps={n_steps} tf={tf} "
           f"eps={eps} chi_max={chi_max} n_omega={n_omega} n_tau={n_tau}",
           flush = True)
     rho0_list = [phi.conj().T for phi in basis_list]
@@ -72,7 +73,15 @@ def run_prefix(name, params, outdir = None, dt = None, tf = None, eps = None,
         chi_max = chi_max, compress_sweeps = compress_sweeps,
         progress = progress)
     directory = outdir if outdir is not None else "./output/data/" + name
-    save_group({CASE: (t_axis, C)}, directory, "corrmat_tempo.npz",
+    path = os.path.join(directory, "corrmat_tempo.npz")
+    series = {}
+    if os.path.exists(path):
+        try:
+            series, _ = load_group(path)
+        except Exception:
+            series = {}
+    series[case] = (t_axis, C)
+    save_group(series, directory, "corrmat_tempo.npz",
                identifier = r"$\mathcal{C}(t)$",
                branch = BASIS, component = BASIS, compress = True)
     if save_process:
@@ -99,6 +108,7 @@ def main(argv = None):
     ap.add_argument("-nomega", type = int, default = None)
     ap.add_argument("-ntau", type = int, default = None)
     ap.add_argument("-sweeps", type = int, default = None)
+    ap.add_argument("-case", nargs = "+", default = None)
     ap.add_argument("-save-process", action = "store_true")
     ap.add_argument("-progress", action = "store_true")
     ap.add_argument("-version", "--version", dest = "version",
@@ -110,12 +120,14 @@ def main(argv = None):
     specs = args.prefix or RUNLIST
     for name, path in resolve_configs(specs, args.config_dir):
         params = load_config(path, args.config_dir)
-        run_prefix(name, params, outdir = args.outdir, dt = args.dt,
-                   tf = args.tf, eps = args.eps, chi_max = args.chi_max,
-                   n_omega = args.nomega, n_tau = args.ntau,
-                   compress_sweeps = args.sweeps,
-                   save_process = args.save_process,
-                   progress = args.progress)
+        cases = args.case or params.get("Tempo_cases", ["qhm"])
+        for case in cases:
+            run_prefix(name, params, outdir = args.outdir, dt = args.dt,
+                       tf = args.tf, eps = args.eps, chi_max = args.chi_max,
+                       n_omega = args.nomega, n_tau = args.ntau,
+                       compress_sweeps = args.sweeps,
+                       save_process = args.save_process,
+                       progress = args.progress, case = case)
     return 0
 
 

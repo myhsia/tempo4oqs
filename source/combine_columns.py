@@ -20,7 +20,7 @@ sys.pycache_prefix = os.path.abspath("./output/pycache")
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 "library"))
 
-from fsutils import load_config, save_group, ensure_dir
+from fsutils import load_config, save_group, load_group, ensure_dir
 from corrmat import BASIS, basis_list
 
 
@@ -31,6 +31,7 @@ def main(argv = None):
     ap.add_argument("-outdir", type = str, required = True)
     ap.add_argument("-dt", type = float, default = None)
     ap.add_argument("-tf", type = float, default = None)
+    ap.add_argument("-case", type = str, default = "qhm")
     args = ap.parse_args(argv)
     params = load_config(args.prefix)
     dt = args.dt if args.dt is not None else float(params.get("Tempo_dt", 0.05))
@@ -48,11 +49,19 @@ def main(argv = None):
             C[:, j, k] = np.einsum("mn,tnm->t", psi, rho)
     t_axis = np.arange(nt, dtype = float) * dt
     ensure_dir(args.outdir)
-    save_group({"qhm": (t_axis, C)}, args.outdir, "corrmat_tempo.npz",
+    path = os.path.join(args.outdir, "corrmat_tempo.npz")
+    series = {}
+    if os.path.exists(path):
+        try:
+            series, _ = load_group(path)
+        except Exception:
+            series = {}
+    series[args.case] = (t_axis, C)
+    save_group(series, args.outdir, "corrmat_tempo.npz",
                identifier = r"$\mathcal{C}(t)$", branch = BASIS,
                component = BASIS, compress = True)
-    print(f"[combine] {args.prefix}: nt={nt} dt={dt:g} "
-          f"-> {os.path.join(args.outdir, 'corrmat_tempo.npz')}", flush = True)
+    print(f"[combine] {args.prefix} {args.case}: nt={nt} dt={dt:g} "
+          f"-> {path}", flush = True)
     return 0
 
 

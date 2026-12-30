@@ -32,11 +32,11 @@ sys.pycache_prefix = os.path.abspath("./output/pycache")
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 "library"))
 from fsutils import (load_config, parse_xlims, resolve_configs,
-                     save_group, ensure_dir)
+                     save_group, load_group, ensure_dir)
 from paths import is_frozen, version_string
 from corrmat import BASIS, basis_list
 from tempo_core.model import SpinBoson
-from tempo_core.influence import eta_coefficients, default_omega_nodes
+from tempo_core.influence import bath_coefficients, default_omega_nodes
 from tempo_core.tempo import evolve
 
 
@@ -49,7 +49,10 @@ def _get(params, key, default):
     return default if value is None else value
 
 
-def build_model(params):
+def build_model(params, case = "qhm"):
+    if case not in ("qhm", "chm"):
+        raise NotImplementedError(
+            f"TEMPO bath case {case!r} is not implemented; available: qhm, chm")
     return SpinBoson(
         epsilon = float(params["epsilon"]),
         Delta = float(params["Delta"]),
@@ -57,14 +60,15 @@ def build_model(params):
         lambd = float(params["lambd"]),
         wC = float(params["wC"]),
         quadratic = bool(params.get("quadratic", False)),
+        classical = (case == "chm"),
     )
 
 
 def _resolve_settings(params, dt = None, tf = None, eps = None,
                       chi_max = None, memory = None, n_omega = None,
                       n_tau = None, wmax_factor = None,
-                      compress_sweeps = None, nproc = None):
-    model = build_model(params)
+                      compress_sweeps = None, nproc = None, case = "qhm"):
+    model = build_model(params, case)
     if dt is None:
         dt = float(_get(params, "Tempo_dt", 0.05))
     if tf is None:
@@ -99,6 +103,7 @@ def _resolve_settings(params, dt = None, tf = None, eps = None,
     if n_omega is None:
         n_omega = default_omega_nodes(dt, memory_eff, model.wC, wmax_factor)
     return dict(model = model, dt = dt, tf = tf, n_steps = n_steps,
+                case = case,
                 eps = eps, chi_max = chi_max, memory = memory,
                 memory_eff = memory_eff, n_omega = n_omega, n_tau = n_tau,
                 wmax_factor = wmax_factor, compress_sweeps = compress_sweeps,
@@ -148,8 +153,8 @@ def _run_columns_parent(name, params, settings, eta, progress = False):
         procs = []
         for k in range(len(basis_list)):
             col_path = os.path.join(cfgs, f"col{k}.npz")
-            cmd = base + ["-prefix", cfg_path, "-column", str(k),
-                          "-column-out", col_path]
+            cmd = base + ["-prefix", cfg_path, "-case", s["case"],
+                          "-column", str(k), "-column-out", col_path]
             procs.append((k, col_path,
                           subprocess.Popen(cmd, stdout = subprocess.PIPE,
                                            stderr = subprocess.STDOUT,
@@ -175,12 +180,13 @@ def _run_columns_parent(name, params, settings, eta, progress = False):
 def run_prefix(name, params, outdir = None, dt = None, tf = None, eps = None,
                chi_max = None, memory = None, n_omega = None, n_tau = None,
                wmax_factor = None, compress_sweeps = None, progress = False,
-               nproc = None):
+               nproc = None, case = "qhm"):
     s = _resolve_settings(params, dt = dt, tf = tf, eps = eps,
                           chi_max = chi_max, memory = memory,
                           n_omega = n_omega, n_tau = n_tau,
                           wmax_factor = wmax_factor,
-                          compress_sweeps = compress_sweeps, nproc = nproc)
+                          compress_sweeps = compress_sweeps, nproc = nproc,
+                          case = case)
     model = s["model"]
     dt, tf, n_steps = s["dt"], s["tf"], s["n_steps"]
     eps, chi_max = s["eps"], s["chi_max"]
@@ -190,14 +196,19 @@ def run_prefix(name, params, outdir = None, dt = None, tf = None, eps = None,
     nproc = s["nproc"]
 
     t0 = time.perf_counter()
-    eta = eta_coefficients(dt, memory_eff, model.lambd, model.wC, model.beta,
-                           wmax_factor = wmax_factor, n_omega = n_omega,
-                           n_tau = n_tau)
-    print(f"[tempo] {name}: spin-boson {CASE} dt={dt} n_steps={n_steps} "
+    eta = bath_coefficients(model, dt, memory_eff, model.lambd, model.wC,
+                            model.beta, wmax_factor = wmax_factor,
+                            n_omega = n_omega)
+    print(f"[tempo] {name}: spin-boson {case} dt={dt} n_steps={n_steps} "
           f"tf={tf} memory={memory} eps={eps} chi_max={chi_max} "
           f"n_omega={n_omega} n_tau={n_tau} nproc={nproc}", flush = True)
-    print(f"[tempo] {name}: eta {time.perf_counter()-t0:.2f}s "
-          f"eta[0]={eta[0]:.8g} |eta[-1]|={abs(eta[-1]):.3e}", flush = True)
+    if isinstance(eta, tuple):
+        print(f"[tempo] {name}: coefficients {time.perf_counter()-t0:.2f}s "
+              f"eta[0]={eta[0][0]:.8g} R[0]={eta[1][0]:.8g}", flush = True)
+    else:
+        print(f"[tempo] {name}: eta {time.perf_counter()-t0:.2f}s "
+              f"eta[0]={eta[0]:.8g} |eta[-1]|={abs(eta[-1]):.3e}",
+              flush = True)
 
     nt = n_steps + 1
     C = np.zeros((nt, model.D, model.D), dtype = np.complex128)
@@ -224,7 +235,15 @@ def run_prefix(name, params, outdir = None, dt = None, tf = None, eps = None,
     t_axis = np.arange(nt, dtype = float) * dt
     directory = outdir if outdir is not None else (
         "./output/data/" + name)
-    save_group({CASE: (t_axis, C)}, directory, "corrmat_tempo.npz",
+    path = os.path.join(directory, "corrmat_tempo.npz")
+    series = {}
+    if os.path.exists(path):
+        try:
+            series, _ = load_group(path)
+        except Exception:
+            series = {}
+    series[case] = (t_axis, C)
+    save_group(series, directory, "corrmat_tempo.npz",
                identifier = r"$\mathcal{C}(t)$",
                branch = BASIS, component = BASIS, compress = True)
     print(f"[tempo] {name}: wrote {os.path.join(directory, 'corrmat_tempo.npz')}"
@@ -235,11 +254,10 @@ def run_prefix(name, params, outdir = None, dt = None, tf = None, eps = None,
 def _run_single_column(params, settings, column, out_path):
     model = settings["model"]
     dt, n_steps = settings["dt"], settings["n_steps"]
-    eta = eta_coefficients(dt, settings["memory_eff"], model.lambd,
-                           model.wC, model.beta,
-                           wmax_factor = settings["wmax_factor"],
-                           n_omega = settings["n_omega"],
-                           n_tau = settings["n_tau"])
+    eta = bath_coefficients(model, dt, settings["memory_eff"], model.lambd,
+                            model.wC, model.beta,
+                            wmax_factor = settings["wmax_factor"],
+                            n_omega = settings["n_omega"])
     rho0 = basis_list[int(column)].conj().T
     task = (int(column), model, rho0, dt, n_steps, eta,
             settings["memory_eff"], settings["eps"], settings["chi_max"],
@@ -273,6 +291,9 @@ def main(argv = None):
     ap.add_argument("-nproc", type = int, default = None,
                     help = "parallel basis columns via child processes "
                          "(default: config Tempo_nproc or 1)")
+    ap.add_argument("-case", nargs = "+", default = None,
+                    help = "bath case(s): qhm (quantum harmonic) or chm "
+                         "(classical harmonic)")
     ap.add_argument("-progress", action = "store_true")
     ap.add_argument("-version", "--version", dest = "version",
                     action = "store_true")
@@ -290,21 +311,25 @@ def main(argv = None):
     if args.column is not None:
         name, path = resolved[0]
         params = load_config(path, args.config_dir)
+        cases = args.case or params.get("Tempo_cases", ["qhm"])
         settings = _resolve_settings(params, dt = args.dt, tf = args.tf,
                                      eps = args.eps, chi_max = args.chi_max,
                                      memory = args.memory,
                                      n_omega = args.nomega, n_tau = args.ntau,
                                      compress_sweeps = args.sweeps,
-                                     nproc = 1)
+                                     nproc = 1, case = cases[0])
         _run_single_column(params, settings, args.column, args.column_out)
         return 0
     for name, path in resolved:
         params = load_config(path, args.config_dir)
-        run_prefix(name, params, outdir = args.outdir, dt = args.dt, tf = args.tf,
-                   eps = args.eps, chi_max = args.chi_max, memory = args.memory,
-                   n_omega = args.nomega, n_tau = args.ntau,
-                   compress_sweeps = args.sweeps, progress = args.progress,
-                   nproc = args.nproc)
+        cases = args.case or params.get("Tempo_cases", ["qhm"])
+        for case in cases:
+            run_prefix(name, params, outdir = args.outdir, dt = args.dt,
+                       tf = args.tf, eps = args.eps, chi_max = args.chi_max,
+                       memory = args.memory, n_omega = args.nomega,
+                       n_tau = args.ntau, compress_sweeps = args.sweeps,
+                       progress = args.progress, nproc = args.nproc,
+                       case = case)
     return 0
 
 

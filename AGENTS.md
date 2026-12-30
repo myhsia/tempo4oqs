@@ -130,6 +130,19 @@ the cluster, never committed.  `REJECTED.md` records rejected constructions.
   `[0,4]` it has no singular points (max condition 6.64) and reconstruction
   `1.2e-15`; its spline boundary derivative gives `L_TCL(0)` 2.52% from
   `Omega` (a boundary-derivative artefact, not an algebra error).
+- Classical harmonic bath (`chm`) is implemented (`SpinBoson(classical=True)`,
+  `tempo.py -case chm`).  `influence.classical_coefficients` returns
+  `(eta_C, response)` from the real classical correlation
+  `C_cl(t)=(2 lambda/(beta wC)) int exp(-w/wC) cos(wt) dw` and its response
+  `R(t) = -beta C_cl'(t)`; the pairwise factor is
+  `exp(-dv_new dv_old eta_C[n] + i dv_new v_-old response[n])` (the response
+  uses the `v_-` path value, consistent with the `V`-on-the-left mkct4oqs
+  convention).  Validated against an exact single-mode quantum-classical
+  Liouville reference (unit gate `max=6.9e-3`, `rel=7.6e-3` at dt=0.05, the
+  expected first-order discretisation error) and against the stored mkct4oqs
+  `chm` barycentric archive (1–2% on `[0,1]`).  `qah`/`cah` remain
+  unimplemented; `tempo.py -case` selects the case and `Tempo_cases` defaults
+  to `[qhm, chm]` for the A-F configs.
 - `quadratic.py` implements the `G-linear_quad` QSBM conventions
   (`theta_B`, `wB`, `a0/a1/a2`, `V=|1><1|`) and an exact single-mode
   reference whose zero-coupling limit is gated at `2.2e-16`.  The scalable

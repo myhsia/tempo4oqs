@@ -34,7 +34,7 @@ class InfluenceMPS:
 
     def __init__(self, model, dt, n_steps, eta = None, eps = 1e-8,
                  chi_max = None, compress_sweeps = 2):
-        from .influence import eta_coefficients, influence_factors
+        from .influence import bath_coefficients, influence_factors
         self.model = model
         self.dt = dt
         self.n_steps = int(n_steps)
@@ -42,9 +42,12 @@ class InfluenceMPS:
         self.chi_max = chi_max
         self.sweeps = compress_sweeps
         if eta is None:
-            eta = eta_coefficients(dt, self.n_steps, model.lambd, model.wC,
-                                   model.beta)
-        self.eta = np.asarray(eta)
+            eta = bath_coefficients(model, dt, self.n_steps, model.lambd,
+                                    model.wC, model.beta)
+        if isinstance(eta, tuple):
+            self.eta = (np.asarray(eta[0]), np.asarray(eta[1]))
+        else:
+            self.eta = np.asarray(eta)
         self.tables = influence_factors(model, self.eta)
         D = model.D
         # initial site I_0(s_0); physical index only

@@ -242,6 +242,103 @@ def test_eta_tail():
                   f"abs_err={err:.2e} eta={eta[n]:.4e}")
 
 
+def test_classical_bath():
+    """Classical harmonic bath against an exact single-mode QCLE reference."""
+    eps, Delta, beta, w0, c = 2.0, 1.0, 0.5, 2.0, 0.7
+    m = SpinBoson(epsilon = eps, Delta = Delta, beta = beta, lambd = 0.0,
+                  wC = 4.0, classical = True)
+    dt, nsteps, K = 0.05, 20, 10
+    # exact QCLE in the polynomial q^m p^n basis (Heisenberg iL, mkct4oqs convention)
+    monomials = [(mm, nn) for mm in range(K + 1)
+                 for nn in range(K + 1 - mm)]
+    idx = {mn: i for i, mn in enumerate(monomials)}
+    M = len(monomials)
+    dim = M * 4
+
+    def apply_L(vec):
+        V = vec.reshape(M, 2, 2)
+        out = np.zeros_like(V)
+        Hs, Vop = m.H_S, m.V
+        out += 1j * (Hs[None, :, :] @ V - V @ Hs[None, :, :])
+        for i, (mm, nn) in enumerate(monomials):
+            A = V[i]
+            if (mm - 1, nn + 1) in idx:
+                out[idx[(mm - 1, nn + 1)]] += w0 * mm * A
+            if (mm + 1, nn - 1) in idx:
+                out[idx[(mm + 1, nn - 1)]] += -w0 * nn * A
+            if (mm + 1, nn) in idx:
+                out[idx[(mm + 1, nn)]] += 1j * c * (Vop @ A - A @ Vop)
+            if nn > 0:
+                out[idx[(mm, nn - 1)]] += -c * nn * (Vop @ A)
+        return out.ravel()
+    Lmat = np.zeros((dim, dim), dtype = complex)
+    for col in range(dim):
+        e = np.zeros(dim, dtype = complex)
+        e[col] = 1.0
+        Lmat[:, col] = apply_L(e)
+    var = 1.0 / (beta * w0)
+    def gauss_moment(a, b):
+        if a % 2 or b % 2:
+            return 0.0
+        fa = 1.0
+        for kk in range(1, a, 2):
+            fa *= kk
+        fb = 1.0
+        for kk in range(1, b, 2):
+            fb *= kk
+        return fa * var ** (a // 2) * fb * var ** (b // 2)
+    moments = {mn: gauss_moment(*mn) for mn in monomials}
+    rho0s = [phi.conj().T for phi in basis_operators(2)]
+    B = basis_operators(2)
+    Vvec = np.zeros((M, 2, 2, 4), dtype = complex)
+    for a, phi in enumerate(B):
+        Vvec[idx[(0, 0)], :, :, a] = phi
+    U = expm(Lmat * dt)
+    Cex = np.zeros((nsteps + 1, 4, 4), dtype = complex)
+    for tt in range(nsteps + 1):
+        W = Vvec.reshape(M, 2, 2, 4)
+        for i in range(4):
+            Wi = W[:, :, :, i]
+            for j in range(4):
+                val = 0j
+                for im, mn in enumerate(monomials):
+                    mf = moments[mn]
+                    if mf:
+                        val += mf * np.trace(Wi[im] @ B[j].conj().T)
+                Cex[tt, i, j] = val
+        if tt < nsteps:
+            Vvec = (U @ Vvec.reshape(dim, 4)).reshape(M, 2, 2, 4)
+    # discrete classical coefficients for the single mode
+    xq, wq = leggauss(32)
+    xq = 0.5 * (xq + 1.0)
+    wq = 0.5 * wq
+    Ccl = lambda t: c * c / (beta * w0) * np.cos(w0 * t)
+    Rcl = lambda t: c * c * np.sin(w0 * t)
+    eta = np.zeros(nsteps + 1)
+    resp = np.zeros(nsteps + 1)
+    tau = dt * xq
+    eta[0] = np.sum(wq * dt * dt * (1 - xq) * Ccl(tau))
+    resp[0] = np.sum(wq * dt * dt * (1 - xq) * Rcl(tau))
+    for n in range(1, nsteps + 1):
+        a = (n - 1) * dt
+        mid = n * dt
+        tau1, tau2 = a + dt * xq, mid + dt * xq
+        wt1, wt2 = dt * dt * xq, dt * dt * (1 - xq)
+        eta[n] = np.sum(wq * wt1 * Ccl(tau1) + wq * wt2 * Ccl(tau2))
+        resp[n] = np.sum(wq * wt1 * Rcl(tau1) + wq * wt2 * Rcl(tau2))
+    Ctem = np.zeros((nsteps + 1, 4, 4), dtype = complex)
+    for k, rho0 in enumerate(rho0s):
+        res = evolve(m, rho0, dt, nsteps, eta = (eta, resp),
+                     memory = nsteps, eps = 1e-10, chi_max = 64)
+        for j, psi in enumerate(B):
+            Ctem[:, j, k] = np.einsum("mn,tnm->t", psi, res.rho)
+    err = float(np.max(np.abs(Ctem[-1] - Cex[-1])))
+    rel = float(np.linalg.norm(Ctem[-1] - Cex[-1]) /
+                np.linalg.norm(Cex[-1]))
+    return report("classical single-mode", err < 0.015,
+                  f"max={err:.2e} rel={rel:.2e}")
+
+
 def test_mps_compression():
     from tempo_core.mps import compress
     rng = np.random.default_rng(0)
@@ -271,6 +368,7 @@ def unit_tests():
     ok &= test_mps_compression()
     ok &= test_eta_tail()
     ok &= test_influence_mps()
+    ok &= test_classical_bath()
     ok &= test_quadratic_reference()
     ok &= test_kernel_synthetic()
     ok &= test_single_mode()

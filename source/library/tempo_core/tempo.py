@@ -84,15 +84,23 @@ def evolve(model, rho0, dt, n_steps, eta = None, memory = None,
         memory_eff = int(memory)
         window = memory_eff + 1
     if eta is None:
-        from .influence import eta_coefficients
-        eta = eta_coefficients(dt, memory_eff, model.lambd, model.wC,
-                               model.beta)
-    eta = np.asarray(eta)
-    if eta.shape[0] < memory_eff + 1:
-        raise ValueError(
-            f"eta has {eta.shape[0]} entries but memory={memory_eff} needs "
-            f"{memory_eff+1}")
-    I_tables = influence_factors(model, eta[:memory_eff + 1])
+        from .influence import bath_coefficients
+        eta = bath_coefficients(model, dt, memory_eff, model.lambd,
+                                model.wC, model.beta)
+    if isinstance(eta, tuple):
+        if len(eta[0]) < memory_eff + 1 or len(eta[1]) < memory_eff + 1:
+            raise ValueError(
+                f"bath coefficient arrays are shorter than memory="
+                f"{memory_eff}+1")
+        eta_use = (eta[0][:memory_eff + 1], eta[1][:memory_eff + 1])
+    else:
+        eta = np.asarray(eta)
+        if eta.shape[0] < memory_eff + 1:
+            raise ValueError(
+                f"eta has {eta.shape[0]} entries but memory={memory_eff} "
+                f"needs {memory_eff+1}")
+        eta_use = eta[:memory_eff + 1]
+    I_tables = influence_factors(model, eta_use)
     K_tilde = model.system_propagator(dt)
 
     # initial state F^{s_0} = rho_S(s_0) I_0(s_0, s_0)

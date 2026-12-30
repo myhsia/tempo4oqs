@@ -159,22 +159,76 @@ def eta_coefficients(dt, memory, lambd, wC, beta,
     return eta
 
 
-def influence_factors(model, eta):
-    """Build the tables ``I[n][s_old, s_new]`` for n = 0..memory.
+def classical_coefficients(dt, memory, lambd, wC, beta,
+                           wmax_factor = 50.0, n_omega = None):
+    """Discrete influence data for the classical harmonic bath.
 
-    ``I_n(s_old, s_new) = exp(-(v_new+ - v_new-)
-                               (eta_n v_old+ - eta_n^* v_old-))``.
-    Also returns the site factor ``I0[s, s]`` used by the last/new site.
+    Returns ``(eta, response)`` where ``eta[n]`` is the strip integral of the
+    real classical coordinate correlation
+    ``C_cl(t) = (2 lambda / (beta wC)) int_0^inf exp(-w/wC) cos(w t) dw`` and
+    ``response[n]`` is the strip integral of
+    ``R(t) = (2 lambda / wC) int_0^inf w exp(-w/wC) sin(w t) dw = -beta C_cl'(t)``.
+    The latter is the classical backaction response (V on the left in the QCLE).
+    """
+    memory = int(max(0, memory))
+    if n_omega is None:
+        n_omega = default_omega_nodes(dt, memory, wC, wmax_factor)
+    omega, w = omega_grid(lambd, wC, beta,
+                          wmax_factor = wmax_factor, n_nodes = n_omega)
+    gC = w * (2.0 * lambd / (beta * wC)) * np.exp(-omega / wC)
+    gR = w * (2.0 * lambd / wC) * omega * np.exp(-omega / wC)
+    eta = np.zeros(memory + 1, dtype = np.float64)
+    response = np.zeros(memory + 1, dtype = np.float64)
+    for n in range(memory + 1):
+        C, S = _strip_fourier(dt, n, omega)
+        eta[n] = np.sum(gC * C)
+        response[n] = np.sum(gR * S)
+    return eta, response
+
+
+def bath_coefficients(model, dt, memory, lambd, wC, beta,
+                      wmax_factor = 50.0, n_omega = None):
+    """Dispatch the discrete bath coefficients (quantum or classical)."""
+    if getattr(model, "classical", False):
+        return classical_coefficients(dt, memory, lambd, wC, beta,
+                                      wmax_factor = wmax_factor,
+                                      n_omega = n_omega)
+    return eta_coefficients(dt, memory, lambd, wC, beta,
+                            wmax_factor = wmax_factor, n_omega = n_omega)
+
+
+def influence_factors(model, eta):
+    """Build the influence factor tables for n = 0..memory.
+
+    Quantum linear bath: ``eta`` is the complex array ``eta_n`` and
+    ``I_n = exp(-dv_new (eta_n vp_old - eta_n^* vm_old))``.
+
+    Classical linear bath: ``eta`` is the ``(eta_C, response)`` pair; the
+    pairwise factor is
+    ``exp(-dv_new dv_old eta_C[n] + i dv_new vm_old response[n])`` and the
+    self factor carries the analogous diagonal response term.  The response
+    uses the column-path value ``v_-`` (the side that drives the classical
+    bath in the mkct4oqs V-on-the-left convention).
     """
     vp, vm = model.coupling_eigenvalues()
     dv = vp - vm
     D = model.D
     tables = []
+    if getattr(model, "classical", False):
+        eta_c, response = eta
+        for n in range(len(eta_c)):
+            if n == 0:
+                diag = np.exp(-dv * dv * eta_c[0] +
+                              1j * response[0] * dv * vm)
+                tables.append(np.diag(diag))
+            else:
+                phi = (eta_c[n] * np.outer(dv, dv) -
+                       1j * response[n] * np.outer(dv, vm))
+                tables.append(np.exp(-phi).T)
+        return tables
     for eta_n in eta:
         old_part = eta_n * vp - np.conj(eta_n) * vm
-        # phi[new, old] = dv[new] * old_part[old]
         phi = dv[:, None] * old_part[None, :]
         tables.append(np.exp(-phi))
-    # tables[n][new, old]; return as (old, new) transposed for convenience
     tables = [t.T for t in tables]
     return tables
