@@ -37,7 +37,7 @@ if [[ "$url" =~ github\.com[:/]([^/]+/[^/.]+)(\.git)?$ ]]; then
 fi
 [ -n "$repo" ] || { echo "cannot determine repository from origin" >&2; exit 1; }
 
-if [ -r "$HOME/.config/opencode/proxy" ]; then
+if [ -r "$HOME/.config/opencode/proxy" ] && [ -z "${NO_PROXY_API:-}" ]; then
   proxy="$(cat "$HOME/.config/opencode/proxy")"
   export https_proxy="$proxy" http_proxy="$proxy"
 fi
