@@ -44,8 +44,9 @@ fi
 
 is_canonical() {
   case "$1" in
-    corrmat_tempo.npz|kernel_tempo.npz|kernel_compare.json|kernel_compare.txt|\
-    kernel_scan.json|kernel_scan.md|tcl_tempo.npz)
+    corrmat_tempo.npz|kernel_tempo.npz|kernel_chm_tempo.npz|\
+    kernel_compare.json|kernel_compare.txt|kernel_scan.json|kernel_scan.md|\
+    tcl_tempo.npz|tcl_chm_tempo.npz)
       return 0 ;;
   esac
   return 1

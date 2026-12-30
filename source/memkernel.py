@@ -54,22 +54,26 @@ def load_archive(path, case = "qhm"):
         return f["t_" + case].copy(), f[case].copy()
 
 
-def build_model(params):
+def build_model(params, case = "qhm"):
+    if case not in ("qhm", "chm"):
+        raise NotImplementedError(f"kernel case {case!r} not implemented")
     return SpinBoson(epsilon = float(params["epsilon"]),
                      Delta = float(params["Delta"]),
                      beta = float(params["beta"]),
                      lambd = float(params["lambd"]),
                      wC = float(params["wC"]),
-                     quadratic = bool(params.get("quadratic", False)))
+                     quadratic = bool(params.get("quadratic", False)),
+                     classical = (case == "chm"))
 
 
 def extract(prefix, method = "tempo", input_path = None, dt_out = None, tf = None,
-            outdir = None, knot_spacing = 0.25, fit_tf = None):
+            outdir = None, knot_spacing = 0.25, fit_tf = None,
+            case = "qhm"):
     params = load_config(prefix)
-    model = build_model(params)
+    model = build_model(params, case)
     if input_path is None:
         input_path = "./output/data/" + prefix + "/corrmat_" + method + ".npz"
-    t, C = load_archive(input_path)
+    t, C = load_archive(input_path, case = case)
     if dt_out is not None:
         if tf is None:
             tf = (float(parse_xlims(params["xlims_calc"], reorder = True)[0][1])
@@ -80,10 +84,13 @@ def extract(prefix, method = "tempo", input_path = None, dt_out = None, tf = Non
         t, C = t[mask], C[mask]
     if fit_tf is None and method in ("heom", "bary", "pade"):
         fit_tf = float(parse_xlims(params["xlims_calc"], reorder = True)[0][1])
-    omega, weights = omega_grid(model.lambd, model.wC, model.beta,
-                                n_nodes = 1024)
-    alpha0 = alpha_values([0.0], model.lambd, model.wC, model.beta,
-                          omega, weights)[0]
+    if case == "chm":
+        alpha0 = 2.0 * model.lambd / model.beta
+    else:
+        omega, weights = omega_grid(model.lambd, model.wC, model.beta,
+                                    n_nodes = 1024)
+        alpha0 = alpha_values([0.0], model.lambd, model.wC, model.beta,
+                              omega, weights)[0]
     Omega = model.system_liouvillian()
     K0 = kernel_initial(model, alpha0)
     t_eval, K, knots, coefs, residual = fit_kernel_from_corrmat(
@@ -92,14 +99,15 @@ def extract(prefix, method = "tempo", input_path = None, dt_out = None, tf = Non
     directory = outdir if outdir is not None else \
         "./output/data/" + prefix
     ensure_dir(directory)
-    path = os.path.join(directory, "kernel_" + method + ".npz")
+    prefix_tag = "" if case == "qhm" else case + "_"
+    path = os.path.join(directory, "kernel_" + prefix_tag + method + ".npz")
     np.savez_compressed(path, t = t_eval, K = K, Omega = Omega, K0 = K0,
                         knots = knots, coefs = coefs,
                         residual = np.array(residual),
                         dt = np.array(float(t[1] - t[0])),
                         branch = np.asarray(["00", "01", "10", "11"]),
                         component = np.asarray(["00", "01", "10", "11"]))
-    print(f"[kernel] {prefix} {method}: nt={len(t_eval)} "
+    print(f"[kernel] {prefix} {method} {case}: nt={len(t_eval)} "
           f"dt={t[1]-t[0]:g} fit_tf={knots[-1]:g} knots={len(knots)} "
           f"residual={residual:.3e} |K(0)|={np.linalg.norm(K[0]):.4g} "
           f"|K(fit_tf)|={np.linalg.norm(K[K.shape[0]-1]):.4g} -> {path}",
@@ -111,6 +119,8 @@ def main(argv = None):
     ap = argparse.ArgumentParser(description = "Fit the GQME memory kernel.")
     ap.add_argument("-prefix", type = str, default = "A-base_line")
     ap.add_argument("-config-dir", type = str, default = None)
+    ap.add_argument("-case", type = str, default = "qhm",
+                    choices = ("qhm", "chm"))
     ap.add_argument("-method", type = str, default = "tempo",
                     choices = ("tempo", "heom", "bary", "pade"))
     ap.add_argument("-input", type = str, default = None,
@@ -125,7 +135,8 @@ def main(argv = None):
     args = ap.parse_args(argv)
     extract(args.prefix, method = args.method, input_path = args.input,
             dt_out = args.dt_out, tf = args.tf, outdir = args.outdir,
-            knot_spacing = args.knot_spacing, fit_tf = args.fit_tf)
+            knot_spacing = args.knot_spacing, fit_tf = args.fit_tf,
+            case = args.case)
     return 0
 
 

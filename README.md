@@ -43,6 +43,7 @@ Frozen binaries are built by GitHub Actions on green CI and published as
 `bin-<sha7>` releases; `bash tools/fetch-binaries.sh tempo` installs and
 verifies the host bundle, and `bash tools/push-binaries.sh tempo` puts the
 Linux bundle on the HPC cluster.  Production data releases (`data-YYYYMMDD`,
-scenarios A-F; G pending quadratic coupling) are packed with
+scenarios A-F with `qhm` and classical `chm` cases; `qah`/`cah` and
+quadratic `G-linear_quad` pending) are packed with
 `bash tools/release-data.sh --pack` and retrieved with
 `bash tools/fetch-data.sh`.

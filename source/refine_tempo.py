@@ -27,7 +27,7 @@ sys.pycache_prefix = os.path.abspath("./output/pycache")
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 "library"))
 
-from fsutils import save_group, ensure_dir
+from fsutils import save_group, load_group, ensure_dir
 from corrmat import BASIS
 
 
@@ -85,7 +85,14 @@ def main(argv = None):
     t, C = richardson(args.coarse, case = args.case, tf = args.tf)
     ensure_dir(args.outdir)
     path = os.path.join(args.outdir, "corrmat_tempo.npz")
-    save_group({args.case: (t, C)}, args.outdir, "corrmat_tempo.npz",
+    series = {}
+    if os.path.exists(path):
+        try:
+            series, _ = load_group(path)
+        except Exception:
+            series = {}
+    series[args.case] = (t, C)
+    save_group(series, args.outdir, "corrmat_tempo.npz",
                identifier = r"$\mathcal{C}(t)$", branch = BASIS,
                component = BASIS, compress = True)
     print(f"[refine] {len(args.coarse)} archives -> {path} "

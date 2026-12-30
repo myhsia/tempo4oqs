@@ -255,8 +255,11 @@ Production on the Yungu `douwj` frozen binary (one core, 44.0 min wall,
   the final A-F production table below supersedes it.
 - Final A-F production data (adaptive omega, R1 `dt=0.05/0.025`, full config
   windows, frozen binary, canonical `source/output/data/<scenario>/`):
-  C vs HEOM global relative Frobenius = `A 0.263%`, `B 0.287%`,
-  `C 0.344%`, `D 0.156%`, `E 0.495%`, `F 0.166%`; fitted kernel
+  `qhm` C vs HEOM global relative Frobenius = `A 0.263%`, `B 0.287%`,
+  `C 0.344%`, `D 0.156%`, `E 0.495%`, `F 0.166%`; classical `chm` C
+  vs the stored mkct4oqs barycentric archive = `A 1.18%`, `B 1.05%`,
+  `C 3.34%`, `D 1.49%`, `E 0.98%`, `F 1.13%` (first-order classical
+  influence scheme; see the single-mode QCLE gate); fitted kernel
   (`fit_tf=8`, `knot_spacing=0.25`) vs HEOM fit = `A 2.087%`, `B 1.867%`,
   `C 0.643%`, `D 2.889%`, `E 2.024%`, `F 1.830%`; vs mkct4oqs barycentric
   kernel = `6.028 / 5.442 / 13.836 / 3.462 / 7.165 / 3.429%`.  Cluster wall

@@ -33,21 +33,23 @@ def main(argv = None):
     ap = argparse.ArgumentParser(description = "Extract L_TCL(t) from C(t).")
     ap.add_argument("-prefix", type = str, default = "A-base_line")
     ap.add_argument("-method", type = str, default = "tempo")
+    ap.add_argument("-case", type = str, default = "qhm")
     ap.add_argument("-input", type = str, required = True)
     ap.add_argument("-outdir", type = str, required = True)
     ap.add_argument("-rcond", type = float, default = 1e-10)
     args = ap.parse_args(argv)
-    t, C = load_archive(args.input)
+    t, C = load_archive(args.input, case = args.case)
     spl = CubicSpline(t, C.astype(np.complex128), axis = 0)
     dC = spl(t, 1)
     L, smin, cond, singular = time_local_generator(t, C, rcond = args.rcond)
     ensure_dir(args.outdir)
-    path = os.path.join(args.outdir, "tcl_" + args.method + ".npz")
+    prefix_tag = "" if args.case == "qhm" else args.case + "_"
+    path = os.path.join(args.outdir, "tcl_" + prefix_tag + args.method + ".npz")
     np.savez_compressed(path, t = t, L = L, dC = dC,
                         sv_min = smin, condition = cond,
                         singular = singular)
     rec = float(np.linalg.norm(dC - L @ C) / max(np.linalg.norm(dC), 1e-300))
-    print(f"[tcl] {args.prefix}: nt={len(t)} singular_points={singular} "
+    print(f"[tcl] {args.prefix} {args.case}: nt={len(t)} singular_points={singular} "
           f"min_sv={np.min(smin):.3e} max_cond={np.max(cond):.3e} "
           f"reconstruction_rel={rec:.3e} -> {path}", flush = True)
     return 0
