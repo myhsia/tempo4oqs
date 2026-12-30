@@ -110,6 +110,10 @@ asterisk in the shell) writes the starred keys into `corrmat_tempo.npz`.
 `source/compare_quartic.py` reports `qah*`/`cah*` against the MKCT exact and
 starred archives (short-window A-base_line measured 1.94%/3.95% for qah*/qah
 and qah*/qah*; 1.88%/4.05% for cah*/cah and cah*/cah*).
+`source/tools/merge_exact_reference.py -all -mkct-root ../../mkct4oqs`
+adds the exact MKCT `qah`/`cah` reference keys to each `corrmat_tempo.npz`
+and records the `exact_reference` provenance, so the archive mirrors the MKCT
+`corrmat_bary.npz` key layout for the QAH/QAH* and CAH/CAH* pages.
 `source/library/tempo_core/quadratic.py` supplies the QSBM quadratic model
 conventions and an exact single-mode reference (free limit gate `2.2e-16`);
 its scalable TEMPO influence functional for `a2 != 0` is still open.

@@ -44,7 +44,9 @@ Frozen binaries are built by GitHub Actions on green CI and published as
 verifies the host bundle, and `bash tools/push-binaries.sh tempo` puts the
 Linux bundle on the HPC cluster.  Production data releases (`data-YYYYMMDD`,
 scenarios A-F with `qhm`/`chm` and the Hartree-decoupled quartic
-`qah*`/`cah*` cases; exact `qah`/`cah` are the companion MKCT reference for the
-AH vs AH* overlay, and quadratic `G-linear_quad` remains pending) are packed with
+`qah*`/`cah*` cases; the exact `qah`/`cah` keys in `corrmat_tempo.npz` are
+imported from the companion MKCT reference for the AH vs AH* overlay
+(`source/tools/merge_exact_reference.py`), and quadratic `G-linear_quad`
+remains pending) are packed with
 `bash tools/release-data.sh --pack` and retrieved with
 `bash tools/fetch-data.sh`.

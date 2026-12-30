@@ -56,6 +56,7 @@ source/
     kernel.py                 # K(0), integrated-GQME spline least-squares fit, TCL
   tools/session_check.sh|py   # repository session check (declared below)
   tools/mkct_kernel.py        # local-only helper: mkct4oqs barycentric kernel -> npz
+  tools/merge_exact_reference.py  # add exact MKCT qah/cah keys to corrmat_tempo.npz
 tools/                        # build/fetch/push binaries, verify_binary.py,
                               # release-data.sh, fetch-data.sh
   cluster/                  # production job scripts (run_long/fine/mid4/mid8,
