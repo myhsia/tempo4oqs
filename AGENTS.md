@@ -31,6 +31,7 @@ source/
   refine_tempo.py             # Richardson combination of dt, dt/2 (dt/4) archives
   memkernel.py                # integrated-GQME B-spline kernel fit -> kernel_<method>.npz
   compare_kernels.py          # C/K comparison vs HEOM and optional MKCT kernel
+  compare_quartic.py          # qah*/cah* vs MKCT exact/starred reference
   pt_tempo.py                 # PT-TEMPO: one influence MPS, contract all columns
   tcl_generator.py            # extract L_TCL(t)=dC/dt C^{-1} from a corrmat archive
   kernel_scan.py              # fit-window x knot-spacing kernel scan (JSON/MD)
