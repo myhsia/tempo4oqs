@@ -18,6 +18,7 @@ import os
 import sys
 
 import numpy as np
+from scipy.interpolate import CubicSpline
 
 sys.pycache_prefix = os.path.abspath("./output/pycache")
 
@@ -32,12 +33,27 @@ def merge(prefix, mkct_root):
         raise FileNotFoundError(src)
     with np.load(dst) as f:
         data = {k: f[k] for k in f.files}
+    t_dst = np.asarray(data["t_qhm"], dtype = float)
     added = []
     with np.load(src) as f:
-        for key in ("qah", "cah", "t_qah", "t_cah"):
-            if key in f.files and key not in data:
-                data[key] = f[key]
-                added.append(key)
+        for key in ("qah", "cah"):
+            if key not in f.files:
+                continue
+            t_src = np.asarray(f["t_" + key], dtype = float)
+            C_src = np.asarray(f[key], dtype = np.complex128)
+            if C_src.shape[0] != len(t_dst) or not np.allclose(
+                    t_src, t_dst, rtol = 0, atol = 1e-12):
+                out = np.zeros((len(t_dst),) + C_src.shape[1:],
+                               dtype = np.complex128)
+                for idx in np.ndindex(C_src.shape[1:]):
+                    y = C_src[(slice(None),) + idx]
+                    out[(slice(None),) + idx] = (
+                        CubicSpline(t_src, y.real)(t_dst) +
+                        1j * CubicSpline(t_src, y.imag)(t_dst))
+                C_src = out
+            data[key] = C_src
+            data["t_" + key] = t_dst
+            added.append(key)
     data["exact_reference"] = np.asarray(
         "mkct4oqs corrmat_bary.npz qah,cah")
     np.savez_compressed(dst, **data)
