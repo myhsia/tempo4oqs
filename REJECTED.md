@@ -41,6 +41,25 @@ derivative of `C` is taken: on the same data the Richardson-extrapolated TEMPO
 C (`dt=0.05` and `0.025`) gives a fitted kernel within 4.3% Frobenius of the
 mkct4oqs barycentric kernel, and HEOM C within 3.5%.
 
+## 3. Unsplit complex self term and n_aux=2 for HS-TEMPO (rejected)
+
+The first `G-linear_quad` HS implementation used `n_aux=2` and applied the
+full complex `eta_0` to both the physical `a1` source and the complex
+auxiliary quadratic source.  That violated the single-strip HS identity:
+the static one-site factor was `0.990086` per strip at `dt=0.05`, so the
+population trace fell to `0.63` by `t=36` and the column correlation
+archives were ~30% from the stored extended-DEOM reference (max abs 0.41;
+trace drift 0.37-0.53 on the population columns, 0.066 on coherences).  It
+also hid the `dt` error: naux=2 quadrature error at `dt=0.025` did not
+reduce the trace drift, so Richardson `0.05/0.025` did not improve the
+archive.  Replacing it with `n_aux=3` and the split self term (`Re(eta_0)`
+for the auxiliary part, full `eta_0` for the physical `a1` part) makes the
+static single-strip factor `0.99997` at `dt=0.05`, keeps the trace at
+`1.00003` at `t=0.5`, and restores clean first-order `dt` convergence and
+Richardson cancellation (`t=0.5` column-0 error `8.66e-3 -> 6.95e-3 ->
+5.9e-4`).  The old `~/oqs-data/tempo_g/` archives are diagnostic only and
+must not be used as production data.
+
 ## 2. Simple centred-strip QUAPI discretisation (kept, first order)
 
 The centred strip discretisation of `eta_n` is kept because every unit gate

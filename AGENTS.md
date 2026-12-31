@@ -179,14 +179,22 @@ the cluster, never committed.  `REJECTED.md` records rejected constructions.
 - Linear-quadratic QSBM (`G-linear_quad`) is implemented in
   `linear_quad.py` via a Hubbard-Stratonovich auxiliary field per active branch
   on each strip; the combined physical index has dimension `(n_aux+1)^2`
-  (`Tempo_hs_naux: 2` in G config, `D=9`), and the quadratic source uses the
-  same analytic strip coefficients as the linear TEMPO engine.  The
-  `-case qhm` path automatically selects the QSBM engine when
-  `params["quadratic"]` is true; `G-linear_quad.yaml` carries its own
+  (`Tempo_hs_naux: 3` in G config, `D=16`), and the quadratic source uses the
+  same analytic strip coefficients as the linear TEMPO engine.  The self-strip
+  influence factor is split: the physical `a1` source uses the full complex
+  `eta_0`, while the auxiliary quadratic source uses `Re(eta_0)`; the original
+  unsplit complex self term made the single-strip HS identity fail by ~1% per
+  strip and drove the population trace to 0.63 by `t=36` (30% error).  With
+  `n_aux=3` the split term keeps the static single-strip trace at
+  `0.99997` (`dt=0.05`) and the dynamic trace at `1.00003` (`t=0.5`,
+  `chi_max=64`).  The `-case qhm` path automatically selects the QSBM engine
+  when `params["quadratic"]` is true; `G-linear_quad.yaml` carries its own
   `Tempo_dt/eps/chi_max/hs_naux` settings.  Unit gate: single-mode QSBM
-  exact Fock reference error `8.79e-3` at `t=0.5` (`dt=0.05, n_aux=2`);
-  clean production runs use `tools/cluster/run_glinearquad_dt05.sh` and
-  `run_glinearquad_dt025.sh`.
+  exact Fock reference error `8.88e-3` at `t=0.5` (`dt=0.05, n_aux=3`);
+  short-window Richardson (`dt=0.05/0.025`, all four columns, `t=0.25`)
+  gives `4.3e-4` on the population column and `8e-3` on the coherence
+  columns.  Clean production runs use `tools/cluster/run_glinearquad_dt05.sh`
+  and `run_glinearquad_dt025.sh` (outputs under `~/oqs-data/tempo_g3/`).
 - `quadratic.py` implements the `G-linear_quad` QSBM conventions
   (`theta_B`, `wB`, `a0/a1/a2`, `V=|1><1|`) and an exact single-mode
   reference whose zero-coupling limit is gated at `2.2e-16`.  The scalable

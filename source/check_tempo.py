@@ -303,7 +303,7 @@ def test_linear_quad():
     mp = dict(H_S = model.H_S, V = model.V, a0 = model.a0, a1 = model.a1,
               a2 = model.a2, lambd = 0.5, wC = 4.0, beta = 0.5)
     res = evolve_linear_quad(mp, rho0, dt, n, eta = eta, memory = n,
-                             eps = 1e-10, chi_max = 64, n_aux = 2)
+                             eps = 1e-10, chi_max = 64, n_aux = 3)
     ex = single_mode_exact(model, omega0, np.arange(n + 1) * dt, [rho0],
                            nmax = 30)[:, 0]
     err = float(np.max(np.abs(res.rho - ex)))

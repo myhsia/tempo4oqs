@@ -57,6 +57,7 @@ def build_hs_states(a0, a1, a2, dt, n_aux = 2, V_diag = (0.0, 1.0)):
         phi_m = np.zeros(1)
         n_aux = 1
     jp, jm, lw, sysidx = [], [], [], []
+    ap_list, am_list = [], []
     for sp in range(2):
         vp = V_diag[sp]
         for sm in range(2):
@@ -81,20 +82,42 @@ def build_hs_states(a0, a1, a2, dt, n_aux = 2, V_diag = (0.0, 1.0)):
             for jji, jjd, wgt in opts:
                 jp.append(jji); jm.append(jjd); lw.append(wgt)
                 sysidx.append(s)
+                ap_list.append(a1 * vp); am_list.append(a1 * vm)
     # fix variable naming above
     return (np.asarray(jp, dtype = np.complex128),
             np.asarray(jm, dtype = np.complex128),
             np.asarray(lw, dtype = np.complex128),
-            np.asarray(sysidx, dtype = int))
+            np.asarray(sysidx, dtype = int),
+            np.asarray(ap_list, dtype = np.complex128),
+            np.asarray(am_list, dtype = np.complex128))
 
 
-def hs_tables(jp, jm, eta, dt):
-    """Build the TEMPO influence tables for complex site sources."""
+def hs_tables(jp, jm, eta, dt, ap = None, am = None):
+    """Build the TEMPO influence tables for complex site sources.
+
+    The physical linear-coupling part ``ap``/``am`` uses the full complex
+    self coefficient ``eta[0]``; the quadratic-coupling auxiliary part uses
+    only ``Re(eta[0])`` on the same strip.  The imaginary part of ``eta[0]``
+    is the intra-strip commutator of the linear bath coupling; applying it to
+    the complex HS sources violates the single-strip HS identity and makes
+    the trace drift linearly in time (measured ``trace`` 0.63 at ``t=36``
+    for the earlier naux=2 full-complex self term).  With the split self
+    term the static single-strip HS identity holds to ``3e-5`` at
+    ``dt=0.05``, and the trace stays at one.
+    """
+    if ap is None or am is None:
+        ap = np.zeros_like(jp)
+        am = np.zeros_like(jm)
     tables = []
     for n in range(len(eta)):
-        dv = jp - jm
-        old = eta[n] * jp - np.conj(eta[n]) * jm
-        tables.append(np.exp(-(dv[:, None] * old[None, :])).T)
+        if n == 0:
+            ep = eta[0]
+            er = np.real(ep) + 0j
+            old = (er * jp - np.conj(er) * jm +
+                   (ep - er) * ap - np.conj(ep - er) * am)
+        else:
+            old = eta[n] * jp - np.conj(eta[n]) * jm
+        tables.append(np.exp(-((jp - jm)[:, None] * old[None, :])).T)
     return tables
 
 
@@ -125,11 +148,12 @@ def evolve_linear_quad(model_params, rho0, dt, n_steps, eta = None,
         eta = eta_coefficients(dt, memory_eff, model_params["lambd"],
                                model_params["wC"], model_params["beta"])
     eta = np.asarray(eta)[:memory_eff + 1]
-    jp, jm, lw, sysidx = build_hs_states(a0, a1, a2, dt, n_aux, V_diag = tuple(vv))
+    (jp, jm, lw, sysidx, ap, am) = build_hs_states(
+        a0, a1, a2, dt, n_aux, V_diag = tuple(vv))
     D = len(jp)
     Ksys = _system_propagator(H_S, dt)
     Kc = Ksys[sysidx[:, None], sysidx[None, :]]
-    tables = hs_tables(jp, jm, eta, dt)
+    tables = hs_tables(jp, jm, eta, dt, ap, am)
     I0diag = np.diag(tables[0]).copy()
     rho_vec = rho0.reshape(Dsys)
     A0 = np.zeros(D, dtype = np.complex128)

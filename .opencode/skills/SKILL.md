@@ -128,13 +128,17 @@ adds the exact MKCT `qah`/`cah` reference keys to each `corrmat_tempo.npz`
 and records the `exact_reference` provenance, so the archive mirrors the MKCT
 `corrmat_bary.npz` key layout for the QAH/QAH* and CAH/CAH* pages.
 Linear-quadratic QSBM (`G-linear_quad`) uses `linear_quad.py`: a
-Hubbard-Stratonovich auxiliary field with `n_aux=2` Gauss-Hermite nodes
-(combined physical dimension 9), local quadratic source divided by `dt`,
-and the usual harmonic strip coefficients.  `G-linear_quad.yaml` sets its
-Tempo parameters; `tempo.py` automatically dispatches to the QSBM engine when
-`params["quadratic"]` is true.  Single-mode exact gate: `8.79e-3` at
-`t=0.5`; clean A-F style cluster scripts are
-`tools/cluster/run_glinearquad_dt05.sh`/`run_glinearquad_dt025.sh`.
+Hubbard-Stratonovich auxiliary field with `n_aux=3` Gauss-Hermite nodes
+(combined physical dimension 16); the physical `a1` part of the self-strip
+factor uses the full complex `eta_0`, while the quadratic auxiliary part
+uses `Re(eta_0)` (the unsplit complex self term broke the single-strip HS
+identity and caused 30% trace drift at long time).  `G-linear_quad.yaml`
+sets `Tempo_hs_naux: 3`; `tempo.py` automatically dispatches to the QSBM
+engine when `params["quadratic"]` is true.  Single-mode exact gate:
+`8.88e-3` at `t=0.5`; short-window Richardson `t=0.25` errors `4.3e-4`
+(population) and `8e-3` (coherence); trace at `t=0.5` is `1.00003`.  Clean
+A-F style cluster scripts are `tools/cluster/run_glinearquad_dt05.sh` /
+`run_glinearquad_dt025.sh` (outputs `~/oqs-data/tempo_g3/`).
 `source/library/tempo_core/quadratic.py` supplies the QSBM quadratic model
 conventions and an exact single-mode reference (free limit gate `2.2e-16`);
 its scalable TEMPO influence functional for `a2 != 0` is still open.

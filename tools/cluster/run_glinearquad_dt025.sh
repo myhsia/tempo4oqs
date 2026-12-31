@@ -6,7 +6,7 @@ cp -r "$HOME/oqs-bin/tempo" "$work/tempo"
 cp -r "$HOME/oqs-bin/config" "$work/config"
 cd "$work"
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
-out="$HOME/oqs-data/tempo_g/dt025/columns"; mkdir -p "$out"
+out="$HOME/oqs-data/tempo_g3/dt025/columns"; mkdir -p "$out"
 pids=()
 for k in 0 1 2 3; do
   ("$work/tempo/tempo" -prefix G-linear_quad -config-dir "$work/config" -case qhm -dt 0.025 -tf 36 -memory 96 -column "$k" -column-out "$out/col${k}.npz" > "$out/col${k}.log" 2>&1) &
