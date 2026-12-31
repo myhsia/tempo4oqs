@@ -9,6 +9,7 @@ Tempo_dt: 0.05
 Tempo_eps: 1.0e-8
 Tempo_chi_max: 64
 Tempo_hs_naux: 2
+Tempo_memory: 48
 Tempo_nomega: null
 linear: true
 quadratic: true
