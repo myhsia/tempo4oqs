@@ -55,11 +55,12 @@ def load_archive(path, case = "qhm"):
 
 
 def build_model(params, case = "qhm"):
-    if case not in ("qhm", "chm", "qah*", "cah*"):
+    if case not in ("qhm", "chm", "qah", "cah", "qah*", "cah*"):
         raise NotImplementedError(f"kernel case {case!r} not implemented")
-    classical = case in ("chm", "cah*")
+    classical = case in ("chm", "cah", "cah*")
+    exact_quartic = case in ("qah", "cah")
     anharmon = 0.0
-    if case in ("qah*", "cah*"):
+    if case in ("qah", "cah", "qah*", "cah*"):
         anharmon = (float(params.get("anharmon", 0.4)) *
                     np.sqrt(7.0 / 6.0))
     return SpinBoson(epsilon = float(params["epsilon"]),
@@ -69,7 +70,8 @@ def build_model(params, case = "qhm"):
                      wC = float(params["wC"]),
                      quadratic = bool(params.get("quadratic", False)),
                      classical = classical,
-                     anharmon = anharmon)
+                     anharmon = anharmon,
+                     exact_quartic = exact_quartic)
 
 
 def extract(prefix, method = "tempo", input_path = None, dt_out = None, tf = None,
@@ -121,7 +123,7 @@ def main(argv = None):
     ap.add_argument("-prefix", type = str, default = "A-base_line")
     ap.add_argument("-config-dir", type = str, default = None)
     ap.add_argument("-case", type = str, default = "qhm",
-                    choices = ("qhm", "chm", "qah*", "cah*"))
+                    choices = ("qhm", "chm", "qah", "cah", "qah*", "cah*"))
     ap.add_argument("-method", type = str, default = "tempo",
                     choices = ("tempo", "heom", "bary", "pade"))
     ap.add_argument("-input", type = str, default = None,

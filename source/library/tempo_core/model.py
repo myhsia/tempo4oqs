@@ -47,6 +47,7 @@ class SpinBoson:
     quadratic: bool = False
     classical: bool = False
     anharmon: float = 0.0
+    exact_quartic: bool = False
 
     def __post_init__(self):
         model = "QSBM" if self.quadratic else "LSBM"

@@ -50,13 +50,14 @@ def _get(params, key, default):
 
 
 def build_model(params, case = "qhm"):
-    if case not in ("qhm", "chm", "qah*", "cah*"):
+    if case not in ("qhm", "chm", "qah", "cah", "qah*", "cah*"):
         raise NotImplementedError(
             f"TEMPO bath case {case!r} is not implemented; available: "
-            "qhm, chm, qah*, cah*")
-    classical = case in ("chm", "cah*")
+            "qhm, chm, qah, cah, qah*, cah*")
+    classical = case in ("chm", "cah", "cah*")
+    exact_quartic = case in ("qah", "cah")
     anharmon = 0.0
-    if case in ("qah*", "cah*"):
+    if case in ("qah", "cah", "qah*", "cah*"):
         anharmon = (float(params.get("anharmon", 0.4)) *
                     np.sqrt(7.0 / 6.0))
     return SpinBoson(
@@ -68,6 +69,7 @@ def build_model(params, case = "qhm"):
         quadratic = bool(params.get("quadratic", False)),
         classical = classical,
         anharmon = anharmon,
+        exact_quartic = exact_quartic,
     )
 
 

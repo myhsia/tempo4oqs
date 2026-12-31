@@ -10,7 +10,7 @@ theta_B: 1.33
 wB: 1.0
 anharmon: 0.4
 # TEMPO settings
-Tempo_cases: [qhm, chm, qah*, cah*]
+Tempo_cases: [qhm, chm, qah, cah, qah*, cah*]
 Tempo_dt: 0.05
 Tempo_eps: 1.0e-8
 Tempo_chi_max: 32

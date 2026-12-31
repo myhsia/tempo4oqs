@@ -261,6 +261,12 @@ def quartic_alpha0(lambd, wC, beta, anharmon, classical = False,
 
 def bath_alpha0(model, lambd, wC, beta, wmax_factor = 50.0):
     """Instantaneous bath variance alpha(0) for any supported bath case."""
+    if getattr(model, "exact_quartic", False) and \
+            getattr(model, "anharmon", 0.0) != 0.0:
+        from .exact_quartic import exact_quartic_alpha0
+        return exact_quartic_alpha0(
+            lambd, wC, beta, model.anharmon,
+            classical = getattr(model, "classical", False))
     if getattr(model, "anharmon", 0.0) != 0.0:
         return quartic_alpha0(lambd, wC, beta, model.anharmon,
                               classical = getattr(model, "classical", False),
@@ -274,7 +280,14 @@ def bath_alpha0(model, lambd, wC, beta, wmax_factor = 50.0):
 
 def bath_coefficients(model, dt, memory, lambd, wC, beta,
                       wmax_factor = 50.0, n_omega = None):
-    """Dispatch the discrete bath coefficients (quantum/classical/quartic)."""
+    """Dispatch the discrete bath coefficients (harmonic/closure/exact quartic)."""
+    if getattr(model, "exact_quartic", False) and \
+            getattr(model, "anharmon", 0.0) != 0.0:
+        from .exact_quartic import exact_quartic_coefficients
+        return exact_quartic_coefficients(
+            dt, memory, lambd, wC, beta, model.anharmon,
+            classical = getattr(model, "classical", False),
+            wmax_factor = wmax_factor, n_omega = n_omega)
     if getattr(model, "anharmon", 0.0) != 0.0:
         return quartic_coefficients(
             dt, memory, lambd, wC, beta, model.anharmon,

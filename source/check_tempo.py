@@ -36,6 +36,8 @@ from tempo_core.influence_mps import corrmat_stream
 from tempo_core.quadratic import QuadraticSpinBoson, single_mode_exact
 from tempo_core.anharmonic import (single_mode_quartic,
                                    single_mode_quartic_eta)
+from tempo_core.exact_quartic import (exact_quartic_coefficients,
+                                      quantum_transitions)
 from tempo_core.influence import quartic_coefficients, classical_coefficients
 
 
@@ -244,6 +246,46 @@ def test_quartic_closure():
                   f"max={err:.2e} at t=1")
 
 
+def test_exact_quartic():
+    lam, wC, beta, dt, n = 0.5, 4.0, 0.5, 0.05, 3
+    qex = exact_quartic_coefficients(dt, n, lam, wC, beta, 0.0,
+                                     classical = False, n_omega = 512,
+                                     nlev = 200)
+    qhm = eta_coefficients(dt, n, lam, wC, beta, n_omega = 512)
+    dq = float(np.max(np.abs(qex - qhm)))
+    cex = exact_quartic_coefficients(dt, n, lam, wC, beta, 0.0,
+                                     classical = True, n_omega = 512)
+    chm = classical_coefficients(dt, n, lam, wC, beta, n_omega = 512)
+    dc = max(float(np.max(np.abs(cex[0] - chm[0]))),
+             float(np.max(np.abs(cex[1] - chm[1]))))
+    ok = report("exact quartic a=0", dq < 5e-5 and dc < 5e-5,
+                f"quant={dq:.2e} class={dc:.2e}")
+    # single-mode exact quantum quartic against the Fock-space reference
+    eps, Delta, beta, omega0, c = 2.0, 1.0, 0.5, 2.0, 0.7
+    a = 0.4 * np.sqrt(7.0 / 6.0)
+    m = SpinBoson(epsilon = eps, Delta = Delta, beta = beta, lambd = 0.0,
+                  wC = 4.0)
+    B = basis_operators(2)
+    rho0s = [phi.conj().T for phi in B]
+    dt, N = 0.05, 20
+    ts = np.arange(N + 1) * dt
+    ex = single_mode_quartic(m, omega0, c, a, ts, rho0s, nmax = 24)
+    k, am = quantum_transitions(omega0, beta, a, nlev = 80,
+                                base = 0.5 * c * c)
+    eta = np.zeros(N + 1, dtype = complex)
+    for n in range(N + 1):
+        C, S = _strip_fourier(dt, n, k)
+        eta[n] = np.sum(am * (C + 1j * S))
+    errs = []
+    for kk, rho0 in enumerate(rho0s):
+        res = evolve(m, rho0, dt, N, eta = eta, memory = N, eps = 1e-10,
+                     chi_max = 64)
+        errs.append(float(np.max(np.abs(res.rho[N] - ex[N, kk]))))
+    err = max(errs)
+    return ok & report("exact quartic single-mode", err < 1e-2,
+                       f"max={err:.2e} at t=1")
+
+
 def test_quadratic_reference():
     m = QuadraticSpinBoson(epsilon = 2.0, Delta = 1.0, beta = 0.5,
                            lambd = 0.5, wC = 4.0)
@@ -407,6 +449,7 @@ def unit_tests():
     ok &= test_influence_mps()
     ok &= test_classical_bath()
     ok &= test_quartic_closure()
+    ok &= test_exact_quartic()
     ok &= test_quadratic_reference()
     ok &= test_kernel_synthetic()
     ok &= test_single_mode()
