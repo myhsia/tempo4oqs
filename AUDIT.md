@@ -112,3 +112,27 @@ single-mode quantum quartic `3.55e-3` at `t=1`.  The canonical
 `corrmat_tempo.npz` now contains TEMPO exact `qah`/`cah`; MKCT bary/pade remain
 external comparison references.  The exact TEMPO R1 versus MKCT bary/pade
 differences (A-F) are recorded in each `quartic_compare.json`.
+
+## Post-exact-implementation bug hunt (2026-12-31)
+
+Checks against the first fear that the large exact-TEMPO vs MKCT-bary
+difference hides a formula error:
+
+- Exact quartic transitions at `a=0` reproduce the harmonic coefficients to
+  `2.05e-5` (quantum) and `1.10e-5` (classical).
+- Exact single-oscillator quantum quartic against the Fock-space reference
+  agrees to `3.55e-3` at `t=1`; Fock-level convergence is obtained by
+  `nlev=100`.
+- The second moment of the exact TEMPO bath (`alpha(0)` from the exact
+  transition kernel) gives `K(0)` from the stored MKCT exact `qah` moment
+  `2.2730812`; exact TEMPO gives `2.27356` (`nlev=100`, `2.27364` at
+  `nlev=200`), an error of `0.02%`; classical exact TEMPO gives `1.46378`
+  against the MKCT `cah` moment `1.46662` (`0.19%`), with the same asymptotic
+  limit in energy/Fourier quadrature.
+- Therefore the exact TEMPO bath kernel agrees with the validated MKCT exact
+  moment hierarchy at short time to `0.02--0.2%`; the remaining 7--25%
+  full-window differences from `mkct4oqs` `corrmat_bary.npz` are dominated by
+  MKCT bary/pade reconstruction uncertainty (their mutual difference is
+  6--34% for `qah`, 1--16% for `cah`, with bary degree scan variation
+  29--50%).  No formula error was found on either side at the moment level;
+  the MKCT exact correlation reconstructor remains the weak link.
