@@ -155,9 +155,14 @@ class _Transitions:
             return self
         from .influence import omega_grid, default_omega_nodes
         if self._n_omega is None:
-            n_omega = default_omega_nodes(0.05, 640, self.wC)
+            n_omega = 512
         else:
             n_omega = self._n_omega
+        if n_omega > 2048:
+            # the exact transition kernel does not need the harmonic
+            # phase-resolving grid; keep a bounded default if a caller passes
+            # the generic adaptive value
+            n_omega = 512
         omega, w = omega_grid(self.lambd, self.wC, self.beta,
                               wmax_factor = 50.0, n_nodes = n_omega)
         self.omega, self.weights = omega, w

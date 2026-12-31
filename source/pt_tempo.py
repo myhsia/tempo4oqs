@@ -59,7 +59,11 @@ def run_prefix(name, params, outdir = None, dt = None, tf = None, eps = None,
     if n_steps <= 0 or abs(n_steps * dt - tf) > 1e-9 * max(1.0, abs(tf)):
         raise ValueError(f"tf={tf} is not a positive multiple of dt={dt}")
     if n_omega is None:
-        n_omega = default_omega_nodes(dt, n_steps, model.wC, wmax_factor)
+        if case in ("qah", "cah"):
+            n_omega = int(_get(params, "Tempo_exact_nomega", 512))
+        else:
+            n_omega = default_omega_nodes(dt, n_steps, model.wC,
+                                          wmax_factor)
     t0 = time.perf_counter()
     eta = bath_coefficients(model, dt, n_steps, model.lambd, model.wC,
                             model.beta, wmax_factor = wmax_factor,

@@ -110,7 +110,11 @@ def _resolve_settings(params, dt = None, tf = None, eps = None,
             f"tf={tf} is not an integer multiple of dt={dt}; use matching values")
     memory_eff = n_steps if memory is None else min(int(memory), n_steps)
     if n_omega is None:
-        n_omega = default_omega_nodes(dt, memory_eff, model.wC, wmax_factor)
+        if case in ("qah", "cah"):
+            n_omega = int(_get(params, "Tempo_exact_nomega", 512))
+        else:
+            n_omega = default_omega_nodes(dt, memory_eff, model.wC,
+                                          wmax_factor)
     return dict(model = model, dt = dt, tf = tf, n_steps = n_steps,
                 case = case,
                 eps = eps, chi_max = chi_max, memory = memory,
