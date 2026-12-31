@@ -311,6 +311,40 @@ def test_linear_quad():
                   f"max={err:.2e} at t=0.5")
 
 
+def test_linear_quad_cases():
+    """Smoke gates for the G-linear_quad classical and quartic bath cases."""
+    from tempo_core.influence import classical_coefficients, quartic_coefficients
+    from tempo_core.exact_quartic import exact_quartic_coefficients
+    model = QuadraticSpinBoson(epsilon = 2.0, Delta = 1.0, beta = 0.5,
+                               lambd = 0.5, wC = 4.0, theta_B = 1.33,
+                               wB = 1.0)
+    rho0 = np.array([[1, 0], [0, 0]], dtype = complex)
+    dt = 0.05; n = 2; mem = 2
+    mp = dict(H_S = model.H_S, V = model.V, a0 = model.a0,
+              a1 = model.a1, a2 = model.a2, lambd = model.lambd,
+              wC = model.wC, beta = model.beta)
+    ok = True
+    for case, eta in [
+            ("chm", classical_coefficients(dt, mem, model.lambd, model.wC,
+                                           model.beta)),
+            ("qah", exact_quartic_coefficients(dt, mem, model.lambd,
+                                               model.wC, model.beta, 0.4 *
+                                               np.sqrt(7.0 / 6.0),
+                                               n_omega = 64, nlev = 40)),
+            ("cah", exact_quartic_coefficients(dt, mem, model.lambd,
+                                               model.wC, model.beta, 0.4 *
+                                               np.sqrt(7.0 / 6.0),
+                                               classical = True, n_omega = 64,
+                                               classical_n_e = 12,
+                                               classical_M = 32))]:
+        res = evolve_linear_quad(mp, rho0, dt, n, eta = eta, memory = mem,
+                                 eps = 1e-8, chi_max = 32, n_aux = 3)
+        finite = bool(np.all(np.isfinite(res.rho)))
+        ok &= report(f"linear-quadratic {case} smoke", finite,
+                     f"trace_end={abs(res.trace[-1]-1):.2e}")
+    return ok
+
+
 def test_quadratic_reference():
     m = QuadraticSpinBoson(epsilon = 2.0, Delta = 1.0, beta = 0.5,
                            lambd = 0.5, wC = 4.0)
@@ -476,6 +510,7 @@ def unit_tests():
     ok &= test_quartic_closure()
     ok &= test_exact_quartic()
     ok &= test_linear_quad()
+    ok &= test_linear_quad_cases()
     ok &= test_quadratic_reference()
     ok &= test_kernel_synthetic()
     ok &= test_single_mode()

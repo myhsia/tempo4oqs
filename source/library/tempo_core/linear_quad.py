@@ -92,7 +92,8 @@ def build_hs_states(a0, a1, a2, dt, n_aux = 2, V_diag = (0.0, 1.0)):
             np.asarray(am_list, dtype = np.complex128))
 
 
-def hs_tables(jp, jm, eta, dt, ap = None, am = None):
+def hs_tables(jp, jm, eta, dt, ap = None, am = None, classical = False,
+              response = None):
     """Build the TEMPO influence tables for complex site sources.
 
     The physical linear-coupling part ``ap``/``am`` uses the full complex
@@ -109,6 +110,20 @@ def hs_tables(jp, jm, eta, dt, ap = None, am = None):
         ap = np.zeros_like(jp)
         am = np.zeros_like(jm)
     tables = []
+    if classical:
+        eta_c = np.asarray(eta)
+        response = np.asarray(response)
+        dv = jp - jm
+        for n in range(len(eta_c)):
+            if n == 0:
+                diag = np.exp(-dv * dv * eta_c[0] +
+                              1j * response[0] * dv * jm)
+                tables.append(np.diag(diag))
+            else:
+                phi = (eta_c[n] * np.outer(dv, dv) -
+                       1j * response[n] * np.outer(dv, jm))
+                tables.append(np.exp(-phi).T)
+        return tables
     for n in range(len(eta)):
         if n == 0:
             ep = eta[0]
@@ -147,13 +162,21 @@ def evolve_linear_quad(model_params, rho0, dt, n_steps, eta = None,
         from .influence import eta_coefficients
         eta = eta_coefficients(dt, memory_eff, model_params["lambd"],
                                model_params["wC"], model_params["beta"])
-    eta = np.asarray(eta)[:memory_eff + 1]
+    classical = isinstance(eta, tuple)
+    if classical:
+        eta_c = np.asarray(eta[0])[:memory_eff + 1]
+        response = np.asarray(eta[1])[:memory_eff + 1]
+        eta = eta_c
+    else:
+        eta = np.asarray(eta)[:memory_eff + 1]
+        response = None
     (jp, jm, lw, sysidx, ap, am) = build_hs_states(
         a0, a1, a2, dt, n_aux, V_diag = tuple(vv))
     D = len(jp)
     Ksys = _system_propagator(H_S, dt)
     Kc = Ksys[sysidx[:, None], sysidx[None, :]]
-    tables = hs_tables(jp, jm, eta, dt, ap, am)
+    tables = hs_tables(jp, jm, eta, dt, ap, am, classical = classical,
+                       response = response)
     I0diag = np.diag(tables[0]).copy()
     rho_vec = rho0.reshape(Dsys)
     A0 = np.zeros(D, dtype = np.complex128)

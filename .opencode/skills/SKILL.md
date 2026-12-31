@@ -143,7 +143,12 @@ Production `[0,36]` C vs extended DEOM: raw `dt=0.05` `13.02%`, `dt=0.025`
 `7.74%`, R1 `5.03%` global relative Frobenius; population columns `2.67% /
 4.87%`, coherence `15.1%`; kernel vs HEOM fit `15.7%` (`fit_tf=8`,
 `knot_spacing=0.25`).  The residual is the remaining quasi-adiabatic
-strip/HS contour error, not trace drift.
+strip/HS contour error, not trace drift.  All four G cases (`qhm`, `chm`,
+`qah`, `cah`) dispatch through `_quadratic_bath_data`; `chm` uses
+`classical_coefficients` tuple `(eta, response)`, `qah`/`cah` use
+`exact_quartic_coefficients`; short-window `t<=0.5` errors vs MKCT
+`corrmat_bary/pade` are `chm 5.36%`, `qah 2.39%`, `cah 4.19%`; unit smoke
+gates pass.  Full `[0,36]` production for the new three cases is pending.
 `source/library/tempo_core/quadratic.py` supplies the QSBM quadratic model
 conventions and an exact single-mode reference (free limit gate `2.2e-16`);
 its scalable TEMPO influence functional for `a2 != 0` is still open.

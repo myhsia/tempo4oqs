@@ -203,6 +203,18 @@ the cluster, never committed.  `REJECTED.md` records rejected constructions.
   `knot_spacing=0.25`) differs from the HEOM-derived fit by `15.7%`
   (residuals `1.24e-3 / 2.59e-4`).  The residual is the remaining
   quasi-adiabatic strip/HS contour error, not the rejected trace drift.
+- All four `G-linear_quad` cases are now implemented in `tempo.py` and
+  `linear_quad.py`: `qhm` (complex harmonic `eta`), `chm` (classical
+  `(eta_C, response)`), `qah` (exact quartic quantum coefficients), and `cah`
+  (exact quartic classical coefficients); the config `Tempo_cases` lists
+  `[qhm, chm, qah, cah]`.  Short-window validation (`dt=0.05`, `t<=0.5`,
+  `n_aux=3`, `chi_max=32`, vs `mkct4oqs` `corrmat_bary.npz`/`pade`): `chm`
+  `5.36%`, `qah` `2.39%`, `cah` `4.19%` global relative Frobenius.  Unit
+  smoke gates (`chm` trace `1.22e-4`, `qah` `2.61e-7`, `cah` `1.22e-4` at
+  `dt=0.05, n=2`) pass.  Full `[0,36]` production for the new three cases is
+  still to be generated; `qah`/`cah` TEMPO here use exact quartic coefficients
+  (whereas `mkct4oqs` `G-linear_quad` stores its quartic cases as the
+  Gaussian-decoupled pair, so the comparison there is a closure difference).
 - `quadratic.py` implements the `G-linear_quad` QSBM conventions
   (`theta_B`, `wB`, `a0/a1/a2`, `V=|1><1|`) and an exact single-mode
   reference whose zero-coupling limit is gated at `2.2e-16`.  The scalable

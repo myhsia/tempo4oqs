@@ -238,15 +238,46 @@ def _quadratic_settings(params, dt = None, tf = None, eps = None,
                        n_aux = n_aux)
 
 
-def _run_quadratic_column(model, params, settings, column):
-    from tempo_core.influence import eta_coefficients
+
+def _quadratic_bath_data(model, params, settings, case = "qhm"):
+    """Bath coefficients for a QSBM case (quantum/classical, harmonic/quartic)."""
+    from tempo_core.influence import (eta_coefficients,
+                                      classical_coefficients,
+                                      quartic_coefficients)
+    from tempo_core.exact_quartic import exact_quartic_coefficients
+    dt = settings["dt"]
+    mem = settings["memory_eff"]
+    wmax = float(_get(params, "Tempo_wmax_factor", 50.0))
+    n_omega = settings.get("n_omega")
+    if case == "qhm":
+        return eta_coefficients(dt, mem, model.lambd, model.wC, model.beta,
+                                wmax_factor = wmax, n_omega = n_omega)
+    if case == "chm":
+        return classical_coefficients(dt, mem, model.lambd, model.wC,
+                                      model.beta, wmax_factor = wmax,
+                                      n_omega = n_omega)
+    if case in ("qah", "cah"):
+        anharmon = (float(params.get("anharmon", 0.4)) *
+                    np.sqrt(7.0 / 6.0))
+        n_om = int(_get(params, "Tempo_exact_nomega", 512))
+        return exact_quartic_coefficients(
+            dt, mem, model.lambd, model.wC, model.beta, anharmon,
+            classical = (case == "cah"), wmax_factor = wmax,
+            n_omega = n_om)
+    if case in ("qah*", "cah*"):
+        anharmon = (float(params.get("anharmon", 0.4)) *
+                    np.sqrt(7.0 / 6.0))
+        return quartic_coefficients(
+            dt, mem, model.lambd, model.wC, model.beta, anharmon,
+            classical = (case == "cah*"), wmax_factor = wmax,
+            n_omega = n_omega)
+    raise NotImplementedError(f"quadratic bath case {case!r} is not implemented")
+
+
+def _run_quadratic_column(model, params, settings, column, case = "qhm"):
     from tempo_core.linear_quad import evolve_linear_quad
     dt, n_steps = settings["dt"], settings["n_steps"]
-    eta = eta_coefficients(dt, settings["memory_eff"], model.lambd,
-                           model.wC, model.beta,
-                           wmax_factor = float(_get(params,
-                               "Tempo_wmax_factor", 50.0)),
-                           n_omega = settings["n_omega"])
+    eta = _quadratic_bath_data(model, params, settings, case = case)
     mp = dict(H_S = model.H_S, V = model.V, a0 = model.a0,
               a1 = model.a1, a2 = model.a2, lambd = model.lambd,
               wC = model.wC, beta = model.beta)
@@ -265,18 +296,14 @@ def _run_quadratic_prefix(name, params, outdir = None, dt = None, tf = None,
                           n_omega = None, progress = False, nproc = None,
                           case = "qhm"):
     from tempo_core.linear_quad import evolve_linear_quad
-    from tempo_core.influence import eta_coefficients
     model, st = _quadratic_settings(params, dt, tf, eps, chi_max, memory,
                                     n_omega)
-    print(f"[linequad] {name}: QSBM dt={st['dt']} n_steps={st['n_steps']} "
-          f"tf={st['tf']} eps={st['eps']} chi_max={st['chi_max']} "
-          f"n_aux={st['n_aux']} n_omega={st['n_omega']}", flush = True)
+    print(f"[linequad] {name}: QSBM case={case} dt={st['dt']} "
+          f"n_steps={st['n_steps']} tf={st['tf']} eps={st['eps']} "
+          f"chi_max={st['chi_max']} n_aux={st['n_aux']} "
+          f"n_omega={st['n_omega']}", flush = True)
     t0 = time.perf_counter()
-    eta = eta_coefficients(st["dt"], st["memory_eff"], model.lambd,
-                           model.wC, model.beta,
-                           wmax_factor = float(_get(params,
-                               "Tempo_wmax_factor", 50.0)),
-                           n_omega = st["n_omega"])
+    eta = _quadratic_bath_data(model, params, st, case = case)
     mp = dict(H_S = model.H_S, V = model.V, a0 = model.a0,
               a1 = model.a1, a2 = model.a2, lambd = model.lambd,
               wC = model.wC, beta = model.beta)
@@ -458,7 +485,9 @@ def main(argv = None):
             model, st = _quadratic_settings(params, args.dt, args.tf,
                                             args.eps, args.chi_max,
                                             args.memory, args.nomega)
-            res, wall = _run_quadratic_column(model, params, st, args.column)
+            case0 = args.case or params.get("Tempo_cases", ["qhm"])[0]
+            res, wall = _run_quadratic_column(model, params, st, args.column,
+                                              case = case0)
             out = args.column_out
             ensure_dir(os.path.dirname(os.path.abspath(out)))
             np.savez_compressed(out, rho = res.rho, wall = np.array(wall),
@@ -480,8 +509,6 @@ def main(argv = None):
     for name, path in resolved:
         params = load_config(path, args.config_dir)
         cases = args.case or params.get("Tempo_cases", ["qhm"])
-        if bool(params.get("quadratic", False)):
-            cases = [cases[0]]
         for case in cases:
             run_prefix(name, params, outdir = args.outdir, dt = args.dt,
                        tf = args.tf, eps = args.eps, chi_max = args.chi_max,
