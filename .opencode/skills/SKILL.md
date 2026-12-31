@@ -99,6 +99,13 @@ Classical harmonic bath (`chm`) is implemented via
 classical response term `i dv_new v_-old R_n` (measured exact single-mode QCLE
 gate `6.9e-3` max at dt=0.05; stored mkct4oqs `chm` bary within 1–2% on
 [0,1]).  Select it with `tempo.py -case chm`; `qah`/`cah` are still absent.
+Exact quartic TEMPO (`qah`, `cah`) is implemented in `exact_quartic.py`:
+the continuum pairing rule gives a Gaussian bath with the exact single-mode
+quartic two-point kernel, represented by exact quantum eigenbasis transitions
+or the classical energy-angle Fourier spectrum.  Gates: `a=0` harmonic match
+`2.05e-5` quantum / `1.10e-5` classical, and exact single-mode quantum quartic
+`3.55e-3` at `t=1`.  Config default cases are now
+`[qhm, chm, qah, cah, qah*, cah*]`.
 Quartic Gaussian-decoupled TEMPO (`qah*`, `cah*`) uses its own first-order
 Hartree closure (`kappa=1+3a^2<q^2>_bare`, `Omega=omega sqrt(kappa)`,
 effective harmonic mode with its own thermal two-point function), implemented

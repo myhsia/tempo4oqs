@@ -44,10 +44,11 @@ Frozen binaries are built by GitHub Actions on green CI and published as
 verifies the host bundle, and `bash tools/push-binaries.sh tempo` puts the
 Linux bundle on the HPC cluster.  Production data releases (`data-YYYYMMDD`,
 scenarios A-F with `qhm`/`chm` and the Hartree-decoupled quartic
-`qah*`/`cah*` cases (TEMPO's own Hartree closure frame, distinct from the
-MKCT starred closure; both are diagnostic, not exact); the exact `qah`/`cah`
-keys in `corrmat_tempo.npz` are imported from the companion MKCT reference
-for the AH vs AH* overlay
+`qah`/`cah` exact cases (Gaussian continuum pairing with the exact single-mode
+quartic two-point kernel) and the diagnostic Hartree-closure `qah*`/`cah*`
+cases (distinct from the MKCT starred closure; not exact); the exact `qah`/
+`cah` keys are TEMPO results and comparisons with MKCT are kept in
+`quartic_compare.json`
 (`source/tools/merge_exact_reference.py`), and quadratic `G-linear_quad`
 remains pending) are packed with
 `bash tools/release-data.sh --pack` and retrieved with

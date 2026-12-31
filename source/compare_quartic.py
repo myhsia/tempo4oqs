@@ -49,22 +49,29 @@ def main(argv = None):
     ref = load_group(os.path.join(args.ref_data, args.prefix,
                                   "corrmat_bary.npz"))[0]
     report = {"prefix": args.prefix}
-    for star in ("qah*", "cah*"):
-        if star not in tempo:
-            print(f"[quartic] {args.prefix}: {star} absent; skipped")
+    pade_path = os.path.join(os.path.dirname(os.path.join(
+        args.ref_data, args.prefix, "corrmat_bary.npz")), "corrmat_pade.npz")
+    pade = load_group(pade_path)[0] if os.path.exists(pade_path) else {}
+    for case, targets in (("qah", ("qah", "qah*")),
+                          ("cah", ("cah", "cah*")),
+                          ("qah*", ("qah", "qah*")),
+                          ("cah*", ("cah", "cah*"))):
+        if case not in tempo:
+            print(f"[quartic] {args.prefix}: {case} absent; skipped")
             continue
-        t, C = tempo[star]
-        for tag, key in (("exact", star[:-1]), ("starred", star)):
-            if key not in ref:
-                continue
-            tr, Cr = ref[key]
-            Cref = _interp(tr, Cr, t)
-            rel = float(np.linalg.norm(C - Cref) / np.linalg.norm(Cref))
-            mx = float(np.max(np.abs(C - Cref)))
-            report[f"C_{star}_vs_{key}_rel_F"] = rel
-            report[f"C_{star}_vs_{key}_max_abs"] = mx
-            print(f"[quartic] {args.prefix} {star} vs MKCT {key}: "
-                  f"rel_F={rel*100:.3f}% max_abs={mx:.3e}", flush = True)
+        t, C = tempo[case]
+        for key in targets:
+            for label, arch in (("bary", ref), ("pade", pade)):
+                if key not in arch:
+                    continue
+                tr, Cr = arch[key]
+                Cref = _interp(tr, Cr, t)
+                rel = float(np.linalg.norm(C - Cref) / np.linalg.norm(Cref))
+                mx = float(np.max(np.abs(C - Cref)))
+                report[f"C_{case}_vs_{label}_{key}_rel_F"] = rel
+                report[f"C_{case}_vs_{label}_{key}_max_abs"] = mx
+                print(f"[quartic] {args.prefix} {case} vs MKCT {label} {key}: "
+                      f"rel_F={rel*100:.3f}% max_abs={mx:.3e}", flush = True)
     with open(os.path.join(outdir, "quartic_compare.json"), "w") as f:
         json.dump(report, f, indent = 2, sort_keys = True)
     return 0

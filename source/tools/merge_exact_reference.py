@@ -37,7 +37,7 @@ def merge(prefix, mkct_root):
     added = []
     with np.load(src) as f:
         for key in ("qah", "cah"):
-            if key not in f.files:
+            if key not in f.files or key in data:
                 continue
             t_src = np.asarray(f["t_" + key], dtype = float)
             C_src = np.asarray(f[key], dtype = np.complex128)

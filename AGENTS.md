@@ -145,6 +145,16 @@ the cluster, never committed.  `REJECTED.md` records rejected constructions.
   `chm` barycentric archive (1–2% on `[0,1]`).  `qah`/`cah` remain
   unimplemented; `tempo.py -case` selects the case and `Tempo_cases` defaults
   to `[qhm, chm]` for the A-F configs.
+- Exact quartic TEMPO (`qah`, `cah`) is implemented in
+  `exact_quartic.py`: the continuum pairing rule makes the bath Gaussian with
+  the exact single-mode quartic two-point kernel, `alpha(t) = (1/pi) int J *
+  2 C_w(t)`.  Quantum transitions come from the exact quartic eigenbasis
+  (`nlev=100`, `n_omega=512`), classical transitions from the exact
+  energy-angle Fourier spectrum (`classical_n_e=24`, `M=64`).  Gates: `a=0`
+  equivalence to harmonic coefficients `2.05e-5` quantum / `1.10e-5`
+  classical; exact single-mode quantum quartic gate `3.55e-3` at `t=1`;
+  `qah`/`cah` keys are the TEMPO exact results and the archive also keeps
+  `corrmat_reference` comparison in `quartic_compare.json`.
 - Quartic Hartree-decoupled TEMPO (`qah*`, `cah*`) is implemented in
   `influence.quartic_coefficients`: a first-order Hartree closure of our own,
   `kappa = 1 + 3 a^2 <q^2>_bare`, effective frequency
