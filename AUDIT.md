@@ -99,3 +99,16 @@ decaying exact quartic moments at the archived 24 moments.
   dynamical reference until the moment-to-kernel reconstruction is improved
   (more moments and/or a more stable resummation) and independently
   converged.
+
+## Update 2026-12-31: exact quartic TEMPO implemented
+
+After this audit, exact quartic TEMPO (`qah`, `cah`) was implemented in
+`source/library/tempo_core/exact_quartic.py` using the continuum pairing rule:
+the continuum quartic bath influence functional is Gaussian with the exact
+single-oscillator quartic two-point function, evaluated from the exact quantum
+eigenbasis or the exact classical energy-angle Fourier spectrum.  Gates:
+`a=0` harmonic match `2.05e-5` quantum / `1.10e-5` classical, and exact
+single-mode quantum quartic `3.55e-3` at `t=1`.  The canonical
+`corrmat_tempo.npz` now contains TEMPO exact `qah`/`cah`; MKCT bary/pade remain
+external comparison references.  The exact TEMPO R1 versus MKCT bary/pade
+differences (A-F) are recorded in each `quartic_compare.json`.

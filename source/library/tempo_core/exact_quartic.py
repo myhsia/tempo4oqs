@@ -145,7 +145,7 @@ class _Transitions:
         self.amp = None
         self.amp_r = None
         self._nlev = int(nlev)
-        self._n_omega = int(n_omega)
+        self._n_omega = None if n_omega is None else int(n_omega)
         self._n_e = int(classical_n_e)
         self._M = int(classical_M)
         self.omega, self.weights = None, None
