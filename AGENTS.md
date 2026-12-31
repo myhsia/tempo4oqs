@@ -211,10 +211,16 @@ the cluster, never committed.  `REJECTED.md` records rejected constructions.
   `n_aux=3`, `chi_max=32`, vs `mkct4oqs` `corrmat_bary.npz`/`pade`): `chm`
   `5.36%`, `qah` `2.39%`, `cah` `4.19%` global relative Frobenius.  Unit
   smoke gates (`chm` trace `1.22e-4`, `qah` `2.61e-7`, `cah` `1.22e-4` at
-  `dt=0.05, n=2`) pass.  Full `[0,36]` production for the new three cases is
-  still to be generated; `qah`/`cah` TEMPO here use exact quartic coefficients
-  (whereas `mkct4oqs` `G-linear_quad` stores its quartic cases as the
-  Gaussian-decoupled pair, so the comparison there is a closure difference).
+  `dt=0.05, n=2`) pass.  Full `[0,36]` production was generated for all four
+  G cases (`dt=0.05/0.025`, R1): `qhm` vs extended DEOM `5.05%`; vs MKCT
+  bary: `chm 64.46%`, `qah 25.25%`, `cah 46.55%` (vs pade: `41.14 / 40.88 /
+  42.64%`).  The MKCT G `chm`/`qah`/`cah` bary-vs-pade archives themselves
+  differ by `29.9 / 31.4 / 12.7%`, so these references are reconstruction
+  limited, and the TEMPO classical/quartic HS results remain much less
+  converged than `qhm` (classical/quartic trace drift and HS contour error);
+  they are not yet at the linear-coupling accuracy level.  `qah`/`cah` TEMPO
+  use exact quartic coefficients while MKCT G stores its quartic cases as the
+  Gaussian-decoupled pair (another closure difference).
 - `quadratic.py` implements the `G-linear_quad` QSBM conventions
   (`theta_B`, `wB`, `a0/a1/a2`, `V=|1><1|`) and an exact single-mode
   reference whose zero-coupling limit is gated at `2.2e-16`.  The scalable

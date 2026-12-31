@@ -148,7 +148,10 @@ strip/HS contour error, not trace drift.  All four G cases (`qhm`, `chm`,
 `classical_coefficients` tuple `(eta, response)`, `qah`/`cah` use
 `exact_quartic_coefficients`; short-window `t<=0.5` errors vs MKCT
 `corrmat_bary/pade` are `chm 5.36%`, `qah 2.39%`, `cah 4.19%`; unit smoke
-gates pass.  Full `[0,36]` production for the new three cases is pending.
+gates pass.  Full `[0,36]` R1 production exists for all four cases; vs MKCT
+bary: `qhm 5.05%`, `chm 64.46%`, `qah 25.25%`, `cah 46.55%`; the MKCT
+`chm/qah/cah` bary-vs-pade spread is `29.9/31.4/12.7%`, so the reference and
+the classical/quartic TEMPO HS accuracy both remain unsettled.
 `source/library/tempo_core/quadratic.py` supplies the QSBM quadratic model
 conventions and an exact single-mode reference (free limit gate `2.2e-16`);
 its scalable TEMPO influence functional for `a2 != 0` is still open.
