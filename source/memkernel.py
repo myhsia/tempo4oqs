@@ -93,7 +93,16 @@ def kernel_operators(params, model, case = "qhm"):
     None``) because the nonlinear interaction mixes mean-field and fluctuation
     terms at ``t = 0``.
     """
-    alpha0 = bath_alpha0(model, model.lambd, model.wC, model.beta)
+    if bool(params.get("quadratic", False)) and case != "qhm":
+        from tempo_core.exact_quartic import exact_quartic_alpha0
+        if case == "chm":
+            alpha0 = 2.0 * model.lambd / model.beta
+        else:
+            a = (float(params.get("anharmon", 0.4)) * np.sqrt(7.0 / 6.0))
+            alpha0 = exact_quartic_alpha0(model.lambd, model.wC, model.beta,
+                                          a, classical = (case == "cah"))
+    else:
+        alpha0 = bath_alpha0(model, model.lambd, model.wC, model.beta)
     if bool(params.get("quadratic", False)):
         from tempo_core.model import basis_operators
         H_eff = model.H_S + model.V * (model.a0 + model.a2 * alpha0)
