@@ -1,14 +1,13 @@
 #!/usr/bin/env bash
-# Package the A-F production scenario data into a public data-* release.
+# Package the A-G production scenario data into a public data-* release.
 #
 #   bash tools/release-data.sh --plan     # validate and print what would be packed
 #   bash tools/release-data.sh --pack     # build dist/<tag>/ (zips, SHA256SUMS)
 #   bash tools/release-data.sh --release  # build and publish the GitHub release
 #   ... [--tag data-YYYYMMDD]
 #
-# Only the six linear-coupling production scenarios A-base_line ... F-highT
-# are packed; G-linear_quad stays excluded until the quadratic-coupling TEMPO
-# influence functional exists.  Run --release only on explicit confirmation.
+# All seven production scenarios A-base_line ... G-linear_quad are packed.
+# Run --release only on explicit confirmation.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -26,7 +25,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-scenarios=(A-base_line B-no_bias C-fast_bath D-slow_bath E-lowT F-highT)
+scenarios=(A-base_line B-no_bias C-fast_bath D-slow_bath E-lowT F-highT G-linear_quad)
 out="$root/source/output"
 data="$out/data"
 
@@ -143,7 +142,7 @@ ls -lh "$stage"
 if [ "$mode" = "pack" ]; then exit 0; fi
 
 sha="$(git -C "$root" rev-parse HEAD)"
-notes="A-F TEMPO production data for \`$sha\`. G-linear_quad is excluded (quadratic coupling pending)."
+notes="A-G TEMPO production data for \`$sha\`."
 gh release create "$tag" -R "$repo" --target "$sha" --title "data $tag" --notes "$notes"
 gh release upload "$tag" -R "$repo" "$stage"/* --clobber
 gh release view "$tag" -R "$repo" --json url,assets --jq '.url, (.assets[].name)' || true

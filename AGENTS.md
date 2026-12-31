@@ -297,12 +297,11 @@ from node-local scratch (`tools/cluster/run_*.sh`: `run_long.sh`,
 `run_production_dt05.sh`, `run_production_dt025.sh`, `run_production_A.sh`,
 `run_clean_*`, `run_audit_chm_dt0125.sh`).
 
-Production data workflow (A-F; `G-linear_quad` excluded until the quadratic
-TEMPO influence functional exists): cluster columns are combined with
+Production data workflow (A-G): cluster columns are combined with
 `combine_columns.py`, refined `dt=0.05/0.025` with `refine_tempo.py`, and the
 canonical `source/output/data/<scenario>/` holds `corrmat_tempo.npz`,
 `kernel_tempo.npz`, `kernel_compare.{json,txt}`, `kernel_scan.{json,md}` and
-`tcl_tempo.npz`.  `tools/release-data.sh --plan|--pack|--release` packs the six
+`tcl_tempo.npz`.  `tools/release-data.sh --plan|--pack|--release` packs the seven
 scenario zips + `SHA256SUMS` into a public `data-YYYYMMDD` release;
 `tools/fetch-data.sh` downloads/verifies the newest `data-*` release into
 `source/output/data/`.  Publishing a data release happens only on explicit
