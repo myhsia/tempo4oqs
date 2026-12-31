@@ -190,10 +190,140 @@ def _run_columns_parent(name, params, settings, eta, progress = False):
         shutil.rmtree(cfgs, ignore_errors = True)
 
 
+
+
+def _quadratic_model(params):
+    from tempo_core.quadratic import QuadraticSpinBoson
+    m = QuadraticSpinBoson(
+        epsilon = float(params["epsilon"]),
+        Delta = float(params["Delta"]),
+        beta = float(params["beta"]),
+        lambd = float(params["lambd"]),
+        wC = float(params["wC"]),
+        theta_B = float(params.get("theta_B", 1.33)),
+        wB = float(params.get("wB", 1.0)),
+    )
+    return m
+
+
+def _quadratic_settings(params, dt = None, tf = None, eps = None,
+                        chi_max = None, memory = None, n_omega = None,
+                        n_aux = None):
+    from tempo_core.influence import default_omega_nodes
+    model = _quadratic_model(params)
+    if dt is None:
+        dt = float(_get(params, "Tempo_dt", 0.05))
+    if tf is None:
+        tf = float(parse_xlims(params["xlims_calc"], reorder = True)[0][1])
+    if eps is None:
+        eps = float(_get(params, "Tempo_eps", 1e-8))
+    if chi_max is None:
+        chi_max = params.get("Tempo_chi_max", 32)
+    if memory is None:
+        memory = params.get("Tempo_memory", None)
+    if n_omega is None:
+        value = params.get("Tempo_nomega", None)
+        n_omega = default_omega_nodes(dt, int(round(tf/dt)), model.wC,
+                                      float(_get(params, "Tempo_wmax_factor", 50.0))) \
+            if value is None else int(value)
+    if n_aux is None:
+        n_aux = int(_get(params, "Tempo_hs_naux", 2))
+    n_steps = int(round(tf / dt))
+    if n_steps <= 0 or abs(n_steps * dt - tf) > 1e-9 * max(1.0, abs(tf)):
+        raise ValueError(f"tf={tf} is not a positive multiple of dt={dt}")
+    memory_eff = n_steps if memory is None else min(int(memory), n_steps)
+    return model, dict(dt = dt, tf = tf, n_steps = n_steps, eps = eps,
+                       chi_max = chi_max, memory = memory,
+                       memory_eff = memory_eff, n_omega = n_omega,
+                       n_aux = n_aux)
+
+
+def _run_quadratic_column(model, params, settings, column):
+    from tempo_core.influence import eta_coefficients
+    from tempo_core.linear_quad import evolve_linear_quad
+    dt, n_steps = settings["dt"], settings["n_steps"]
+    eta = eta_coefficients(dt, settings["memory_eff"], model.lambd,
+                           model.wC, model.beta,
+                           wmax_factor = float(_get(params,
+                               "Tempo_wmax_factor", 50.0)),
+                           n_omega = settings["n_omega"])
+    mp = dict(H_S = model.H_S, V = model.V, a0 = model.a0,
+              a1 = model.a1, a2 = model.a2, lambd = model.lambd,
+              wC = model.wC, beta = model.beta)
+    rho0 = basis_list[int(column)].conj().T
+    t0 = time.perf_counter()
+    res = evolve_linear_quad(mp, rho0, dt, n_steps, eta = eta,
+                             memory = settings["memory_eff"],
+                             eps = settings["eps"],
+                             chi_max = settings["chi_max"],
+                             n_aux = settings["n_aux"])
+    return res, time.perf_counter() - t0
+
+
+def _run_quadratic_prefix(name, params, outdir = None, dt = None, tf = None,
+                          eps = None, chi_max = None, memory = None,
+                          n_omega = None, progress = False, nproc = None,
+                          case = "qhm"):
+    from tempo_core.linear_quad import evolve_linear_quad
+    from tempo_core.influence import eta_coefficients
+    model, st = _quadratic_settings(params, dt, tf, eps, chi_max, memory,
+                                    n_omega)
+    print(f"[linequad] {name}: QSBM dt={st['dt']} n_steps={st['n_steps']} "
+          f"tf={st['tf']} eps={st['eps']} chi_max={st['chi_max']} "
+          f"n_aux={st['n_aux']} n_omega={st['n_omega']}", flush = True)
+    t0 = time.perf_counter()
+    eta = eta_coefficients(st["dt"], st["memory_eff"], model.lambd,
+                           model.wC, model.beta,
+                           wmax_factor = float(_get(params,
+                               "Tempo_wmax_factor", 50.0)),
+                           n_omega = st["n_omega"])
+    mp = dict(H_S = model.H_S, V = model.V, a0 = model.a0,
+              a1 = model.a1, a2 = model.a2, lambd = model.lambd,
+              wC = model.wC, beta = model.beta)
+    nt = st["n_steps"] + 1
+    C = np.zeros((nt, model.d * model.d, model.d * model.d), dtype = np.complex128)
+    for k, phi in enumerate(basis_list):
+        rho0 = phi.conj().T
+        res = evolve_linear_quad(mp, rho0, st["dt"], st["n_steps"], eta = eta,
+                                 memory = st["memory_eff"], eps = st["eps"],
+                                 chi_max = st["chi_max"],
+                                 n_aux = st["n_aux"])
+        for j, psi in enumerate(basis_list):
+            C[:, j, k] = np.einsum("mn,tnm->t", psi, res.rho)
+        print(f"[linequad] {name}: column {k} "
+              f"max_bond={res.max_bond.max()} "
+              f"discard={res.discarded.max():.2e} "
+              f"trace_err={np.max(np.abs(res.trace-np.trace(rho0))):.2e}",
+              flush = True)
+    t_axis = np.arange(nt, dtype = float) * st["dt"]
+    directory = outdir if outdir is not None else "./output/data/" + name
+    path = os.path.join(directory, "corrmat_tempo.npz")
+    series = {}
+    if os.path.exists(path):
+        try:
+            from fsutils import load_group
+            series, _ = load_group(path)
+        except Exception:
+            series = {}
+    series[case] = (t_axis, C)
+    save_group(series, directory, "corrmat_tempo.npz",
+               identifier = r"$\mathcal{C}(t)$", branch = BASIS,
+               component = BASIS, compress = True)
+    print(f"[linequad] {name}: wrote {path} "
+          f"total_wall={time.perf_counter()-t0:.2f}s", flush = True)
+    return t_axis, C
+
+
 def run_prefix(name, params, outdir = None, dt = None, tf = None, eps = None,
                chi_max = None, memory = None, n_omega = None, n_tau = None,
                wmax_factor = None, compress_sweeps = None, progress = False,
                nproc = None, case = "qhm"):
+    if bool(params.get("quadratic", False)):
+        return _run_quadratic_prefix(name, params, outdir = outdir, dt = dt,
+                                     tf = tf, eps = eps, chi_max = chi_max,
+                                     memory = memory, n_omega = n_omega,
+                                     progress = progress, nproc = nproc,
+                                     case = case)
     s = _resolve_settings(params, dt = dt, tf = tf, eps = eps,
                           chi_max = chi_max, memory = memory,
                           n_omega = n_omega, n_tau = n_tau,
@@ -324,6 +454,20 @@ def main(argv = None):
     if args.column is not None:
         name, path = resolved[0]
         params = load_config(path, args.config_dir)
+        if bool(params.get("quadratic", False)):
+            model, st = _quadratic_settings(params, args.dt, args.tf,
+                                            args.eps, args.chi_max,
+                                            args.memory, args.nomega)
+            res, wall = _run_quadratic_column(model, params, st, args.column)
+            out = args.column_out
+            ensure_dir(os.path.dirname(os.path.abspath(out)))
+            np.savez_compressed(out, rho = res.rho, wall = np.array(wall),
+                                max_bond = np.array(int(res.max_bond.max())),
+                                discard = np.array(float(res.discarded.max())),
+                                trace_err = np.array(float(np.max(
+                                    np.abs(res.trace - np.trace(
+                                        basis_list[args.column].conj().T))))))
+            return 0
         cases = args.case or params.get("Tempo_cases", ["qhm"])
         settings = _resolve_settings(params, dt = args.dt, tf = args.tf,
                                      eps = args.eps, chi_max = args.chi_max,
@@ -336,6 +480,8 @@ def main(argv = None):
     for name, path in resolved:
         params = load_config(path, args.config_dir)
         cases = args.case or params.get("Tempo_cases", ["qhm"])
+        if bool(params.get("quadratic", False)):
+            cases = [cases[0]]
         for case in cases:
             run_prefix(name, params, outdir = args.outdir, dt = args.dt,
                        tf = args.tf, eps = args.eps, chi_max = args.chi_max,

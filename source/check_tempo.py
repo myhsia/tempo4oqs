@@ -38,6 +38,8 @@ from tempo_core.anharmonic import (single_mode_quartic,
                                    single_mode_quartic_eta)
 from tempo_core.exact_quartic import (exact_quartic_coefficients,
                                       quantum_transitions)
+from tempo_core.linear_quad import evolve_linear_quad
+from tempo_core.quadratic import QuadraticSpinBoson, single_mode_exact
 from tempo_core.influence import quartic_coefficients, classical_coefficients
 
 
@@ -286,6 +288,29 @@ def test_exact_quartic():
                        f"max={err:.2e} at t=1")
 
 
+def test_linear_quad():
+    """QSBM linear-quadratic single-mode exact gate via HS-TEMPO."""
+    model = QuadraticSpinBoson(epsilon = 2.0, Delta = 1.0, beta = 0.5,
+                               lambd = 0.5, wC = 4.0, theta_B = 1.33,
+                               wB = 1.0)
+    omega0 = 2.0; dt = 0.05; n = 10
+    rho0 = np.array([[1, 0], [0, 0]], dtype = complex)
+    coth = 1 / np.tanh(model.beta * omega0 / 2)
+    eta = np.zeros(n + 1, dtype = complex)
+    for k in range(n + 1):
+        C, S = _strip_fourier(dt, k, np.array([omega0]))
+        eta[k] = 0.5 * (coth * C[0] - 1j * S[0])
+    mp = dict(H_S = model.H_S, V = model.V, a0 = model.a0, a1 = model.a1,
+              a2 = model.a2, lambd = 0.5, wC = 4.0, beta = 0.5)
+    res = evolve_linear_quad(mp, rho0, dt, n, eta = eta, memory = n,
+                             eps = 1e-10, chi_max = 64, n_aux = 2)
+    ex = single_mode_exact(model, omega0, np.arange(n + 1) * dt, [rho0],
+                           nmax = 30)[:, 0]
+    err = float(np.max(np.abs(res.rho - ex)))
+    return report("linear-quadratic single-mode", err < 2e-2,
+                  f"max={err:.2e} at t=0.5")
+
+
 def test_quadratic_reference():
     m = QuadraticSpinBoson(epsilon = 2.0, Delta = 1.0, beta = 0.5,
                            lambd = 0.5, wC = 4.0)
@@ -450,6 +475,7 @@ def unit_tests():
     ok &= test_classical_bath()
     ok &= test_quartic_closure()
     ok &= test_exact_quartic()
+    ok &= test_linear_quad()
     ok &= test_quadratic_reference()
     ok &= test_kernel_synthetic()
     ok &= test_single_mode()
