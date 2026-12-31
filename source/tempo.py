@@ -485,7 +485,7 @@ def main(argv = None):
             model, st = _quadratic_settings(params, args.dt, args.tf,
                                             args.eps, args.chi_max,
                                             args.memory, args.nomega)
-            case0 = args.case or params.get("Tempo_cases", ["qhm"])[0]
+            case0 = (args.case[0] if isinstance(args.case, list) else args.case) or params.get("Tempo_cases", ["qhm"])[0]
             res, wall = _run_quadratic_column(model, params, st, args.column,
                                               case = case0)
             out = args.column_out
