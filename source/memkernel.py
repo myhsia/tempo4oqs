@@ -57,6 +57,16 @@ def load_archive(path, case = "qhm"):
 def build_model(params, case = "qhm"):
     if case not in ("qhm", "chm", "qah", "cah", "qah*", "cah*"):
         raise NotImplementedError(f"kernel case {case!r} not implemented")
+    if bool(params.get("quadratic", False)):
+        from tempo_core.quadratic import QuadraticSpinBoson
+        return QuadraticSpinBoson(
+            epsilon = float(params["epsilon"]),
+            Delta = float(params["Delta"]),
+            beta = float(params["beta"]),
+            lambd = float(params["lambd"]),
+            wC = float(params["wC"]),
+            theta_B = float(params.get("theta_B", 1.33)),
+            wB = float(params.get("wB", 1.0)))
     classical = case in ("chm", "cah", "cah*")
     exact_quartic = case in ("qah", "cah")
     anharmon = 0.0
@@ -72,6 +82,30 @@ def build_model(params, case = "qhm"):
                      classical = classical,
                      anharmon = anharmon,
                      exact_quartic = exact_quartic)
+
+
+def kernel_operators(params, model, case = "qhm"):
+    """Return ``(Omega, K0)`` for the GQME kernel fit of ``case``.
+
+    For the linear-quadratic QSBM the frequency matrix includes the bath
+    mean-field ``a0 + a2 <q^2>`` shift (matching the mkct4oqs linear-quadratic
+    moment ``Omega_1 / scale``); its initial kernel is fitted freely (``K0 =
+    None``) because the nonlinear interaction mixes mean-field and fluctuation
+    terms at ``t = 0``.
+    """
+    alpha0 = bath_alpha0(model, model.lambd, model.wC, model.beta)
+    if bool(params.get("quadratic", False)):
+        from tempo_core.model import basis_operators
+        H_eff = model.H_S + model.V * (model.a0 + model.a2 * alpha0)
+        basis = basis_operators(model.H_S.shape[0])
+        D = len(basis)
+        Omega = np.zeros((D, D), dtype = np.complex128)
+        for j, phi in enumerate(basis):
+            comm = H_eff @ phi - phi @ H_eff
+            for i, psi in enumerate(basis):
+                Omega[i, j] = np.trace(psi.conj().T @ (1j * comm))
+        return Omega, None
+    return model.system_liouvillian(), kernel_initial(model, alpha0)
 
 
 def extract(prefix, method = "tempo", input_path = None, dt_out = None, tf = None,
@@ -93,11 +127,12 @@ def extract(prefix, method = "tempo", input_path = None, dt_out = None, tf = Non
     if fit_tf is None and method in ("heom", "bary", "pade"):
         fit_tf = float(parse_xlims(params["xlims_calc"], reorder = True)[0][1])
     alpha0 = bath_alpha0(model, model.lambd, model.wC, model.beta)
-    Omega = model.system_liouvillian()
-    K0 = kernel_initial(model, alpha0)
+    Omega, K0 = kernel_operators(params, model, case)
     t_eval, K, knots, coefs, residual = fit_kernel_from_corrmat(
         t, C, Omega, K0, knot_spacing = knot_spacing, t_eval = t,
         t_fit = fit_tf)
+    if K0 is None:
+        K0 = coefs[:, :, 0].copy()
     directory = outdir if outdir is not None else \
         "./output/data/" + prefix
     ensure_dir(directory)

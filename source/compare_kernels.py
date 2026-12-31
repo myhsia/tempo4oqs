@@ -32,7 +32,8 @@ from fsutils import load_config, ensure_dir
 from tempo_core.model import SpinBoson
 from tempo_core.influence import alpha_values, omega_grid
 from tempo_core.kernel import kernel_initial, fit_kernel_from_corrmat
-from memkernel import resample, load_archive, build_model
+from memkernel import (resample, load_archive, build_model,
+                       kernel_operators)
 
 
 def _interp_C(t_src, C_src, t_dst):
@@ -94,22 +95,21 @@ def main(argv = None):
     t_k, Ck = resample(t_t, C_t, args.dt_out, tf = tf)
     _, Crk = resample(t_r, C_r, args.dt_out, tf = tf)
 
-    om, wt = omega_grid(model.lambd, model.wC, model.beta, n_nodes = 1024)
-    a0 = alpha_values([0.0], model.lambd, model.wC, model.beta, om, wt)[0]
-    Omega = model.system_liouvillian()
-    K0 = kernel_initial(model, a0)
+    Omega, K0 = kernel_operators(params, model)
 
     print(f"[compare] {args.prefix} C vs HEOM: rel_F={dC*100:.3f}% "
           f"max_abs={maxC:.3e} window=[0,{tf_full:g}]", flush = True)
 
     _, Kt, kt, ct, rest = _fit(t_k, Ck, model, K0, Omega,
                                args.knot_spacing, tf)
+    K0_t = ct[:, :, 0].copy() if K0 is None else K0
     _, Kh, kh, ch, resh = _fit(t_k, Crk, model, K0, Omega,
                                args.knot_spacing, tf)
+    K0_h = ch[:, :, 0].copy() if K0 is None else K0
     _save_kernel(os.path.join(outdir, "kernel_tempo.npz"), t_k, Kt,
-                 Omega, K0, kt, ct, rest)
+                 Omega, K0_t, kt, ct, rest)
     _save_kernel(os.path.join(outdir, "kernel_heom.npz"), t_k, Kh,
-                 Omega, K0, kh, ch, resh)
+                 Omega, K0_h, kh, ch, resh)
     dK = np.linalg.norm(Kt - Kh) / np.linalg.norm(Kh)
     print(f"[compare] K_tempo vs K_HEOM: rel_F={dK*100:.3f}% "
           f"(residuals {rest:.2e}/{resh:.2e})", flush = True)

@@ -138,7 +138,12 @@ engine when `params["quadratic"]` is true.  Single-mode exact gate:
 `8.88e-3` at `t=0.5`; short-window Richardson `t=0.25` errors `4.3e-4`
 (population) and `8e-3` (coherence); trace at `t=0.5` is `1.00003`.  Clean
 A-F style cluster scripts are `tools/cluster/run_glinearquad_dt05.sh` /
-`run_glinearquad_dt025.sh` (outputs `~/oqs-data/tempo_g4/` (chi_max 32)).
+`run_glinearquad_dt025.sh` (outputs `~/oqs-data/tempo_g4/`, `-chi-max 32`).
+Production `[0,36]` C vs extended DEOM: raw `dt=0.05` `13.02%`, `dt=0.025`
+`7.74%`, R1 `5.03%` global relative Frobenius; population columns `2.67% /
+4.87%`, coherence `15.1%`; kernel vs HEOM fit `15.7%` (`fit_tf=8`,
+`knot_spacing=0.25`).  The residual is the remaining quasi-adiabatic
+strip/HS contour error, not trace drift.
 `source/library/tempo_core/quadratic.py` supplies the QSBM quadratic model
 conventions and an exact single-mode reference (free limit gate `2.2e-16`);
 its scalable TEMPO influence functional for `a2 != 0` is still open.

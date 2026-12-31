@@ -194,7 +194,15 @@ the cluster, never committed.  `REJECTED.md` records rejected constructions.
   short-window Richardson (`dt=0.05/0.025`, all four columns, `t=0.25`)
   gives `4.3e-4` on the population column and `8e-3` on the coherence
   columns.  Clean production runs use `tools/cluster/run_glinearquad_dt05.sh`
-  and `run_glinearquad_dt025.sh` (outputs under `~/oqs-data/tempo_g4/` (chi_max 32 override)).
+  and `run_glinearquad_dt025.sh` (outputs under `~/oqs-data/tempo_g4/`,
+  `-chi-max 32`).  Production on `[0,36]` at `dt=0.05` / `0.025` / R1 gives
+  C vs the extended-DEOM reference `13.02%` / `7.74%` / `5.03%` global
+  relative Frobenius (`max_abs` `0.188 / 0.104 / 0.056`); the population
+  columns are `2.67% / 4.87%`, the coherence columns `15.1%`, and the five
+  observables `pop 2.50%`, `corr 13.9%`; the fitted kernel (`fit_tf=8`,
+  `knot_spacing=0.25`) differs from the HEOM-derived fit by `15.7%`
+  (residuals `1.24e-3 / 2.59e-4`).  The residual is the remaining
+  quasi-adiabatic strip/HS contour error, not the rejected trace drift.
 - `quadratic.py` implements the `G-linear_quad` QSBM conventions
   (`theta_B`, `wB`, `a0/a1/a2`, `V=|1><1|`) and an exact single-mode
   reference whose zero-coupling limit is gated at `2.2e-16`.  The scalable

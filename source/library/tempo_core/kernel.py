@@ -94,6 +94,8 @@ def fit_kernel_from_corrmat(t, C, Omega, K0, knot_spacing = 0.25,
 
     A_rows = []
     rhs_by_a = [[] for _ in range(D)]
+    free_k0 = K0 is None
+    n_par = nb if free_k0 else nb - 1
     for n in range(1, nt):
         tn = t[n]
         Cint = anti(tn)
@@ -110,24 +112,26 @@ def fit_kernel_from_corrmat(t, C, Omega, K0, knot_spacing = 0.25,
         Bv = BSpline.design_matrix(taus, knots, 3).toarray()
         F = anti(tn - taus)                   # int_0^{tn-tau} C(s) ds
         I = np.einsum("q,qp,qkb->pkb", ws, Bv, F)
-        conv0 = K0 @ I[0]
-        block = np.zeros((D, D * (nb - 1)), dtype = np.complex128)
+        block = np.zeros((D, D * n_par), dtype = np.complex128)
+        p0 = 0 if free_k0 else 1
         for k in range(D):
-            for p in range(1, nb):
-                block[:, k * (nb - 1) + (p - 1)] = I[p, k, :]
+            for p in range(p0, nb):
+                block[:, k * n_par + (p - p0)] = I[p, k, :]
         A_rows.append(block)
+        conv0 = np.zeros_like(lhs) if free_k0 else K0 @ I[0]
         for a in range(D):
             rhs_by_a[a].append(lhs[a] - conv0[a])
 
     A_mat = np.vstack(A_rows)
     coefs = np.zeros((D, D, nb), dtype = np.complex128)
-    coefs[:, :, 0] = K0
+    if not free_k0:
+        coefs[:, :, 0] = K0
     res_norm = 0.0
     rhs_norm = 0.0
     for a in range(D):
         rhs = np.concatenate(rhs_by_a[a])
         solc, _, _, _ = np.linalg.lstsq(A_mat, rhs, rcond = None)
-        coefs[a, :, 1:] = solc.reshape(D, nb - 1)
+        coefs[a, :, p0:] = solc.reshape(D, n_par)
         res_norm += float(np.linalg.norm(A_mat @ solc - rhs))
         rhs_norm += float(np.linalg.norm(rhs))
     residual = res_norm / max(rhs_norm, 1e-300)
